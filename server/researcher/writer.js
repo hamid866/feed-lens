@@ -85,7 +85,7 @@
     const select = (name, pairs) => bind(el('select', {}, pairs.map(([v, label]) => el('option', { value: v }, label))), name);
 
     R.api('writer').then((data) => {
-      if (!data.models.length) { fields.replaceChildren(el('p', { class: 'error' }, 'The AI is not running. Open the Ollama app, close this window and try again.')); return; }
+      if (!data.models.length) { fields.replaceChildren(el('p', { class: 'error' }, 'The AI is not running. Close Mirror and start it again with "Start Mirror".')); return; }
       if (!data.models.includes(form.model)) form.model = data.models[0];
       if (!R.topics().includes(form.topic)) form.topic = R.topics()[0];
       fields.replaceChildren(

@@ -65,6 +65,7 @@
     } },
       el('h1', {}, 'Mirror Feed Research'),
       el('p', {}, 'Enter your researcher key or password.'),
+      el('p', { class: 'count' }, 'Forgot it? Run "python3 ~/feed-lens/server/set_key.py" in Terminal to choose a new password.'),
       el('div', { class: 'field' }, el('label', { for: 'key' }, 'Researcher key'), input),
       el('label', { class: 'remember' }, remember, 'Remember me on this computer'),
       error,
@@ -123,6 +124,26 @@
     if (!list.length) grid.append(el('p', { class: 'count' }, 'No posts match.'));
   }
 
+  // A short instruction at the top of every screen, so that nobody has to guess what to do.
+  const HELP = {
+    posts: ['Make posts', 'Press "New post" to write one yourself, or "Write with AI". Everyday posts are normal content. Campaign posts are the ones you want to test.', 'study', 'Next: Study'],
+    study: ['Make a study', 'Press "New study". In a group press "Inject a post" and choose your post. Then press "Save and publish".', 'preview', 'Next: Preview'],
+    preview: ['Check the feed', 'Choose a group and scroll. This is what a participant sees. Nothing is recorded here.', 'results', 'Next: Results'],
+    results: ['Read the results', 'After people have taken part, compare the groups here and download the files for your analysis.', 'posts', 'Back to Posts'],
+  };
+  function helpBox() {
+    const [title, text, next, label] = HELP[page];
+    const step = Object.keys(HELP).indexOf(page) + 1;
+    const box = el('div', { class: 'help' },
+      el('div', { class: 'help-row' }, el('div', {}, el('b', {}, 'Step ' + step + ' of 4: ' + title + '. '), text), el('a', { class: 'btn-ghost', href: '#' + next }, label + ' →')));
+    if (page === 'posts') api('studies').then((data) => {
+      const live = data.studies.find((s) => s.published);
+      if (live) box.append(el('p', { class: 'help-lock' }, '🔒 The study "' + live.name + '" is published, so its everyday posts are locked. To add or change posts, ',
+        el('a', { href: '#study' }, 'open Study'), ' and press "' + (live.participants ? 'Stop (unpublish)' : 'Unpublish to edit') + '".'));
+    }).catch(() => { /* the page below shows its own error */ });
+    return box;
+  }
+
   function shell() {
     const main = el('main', { class: 'main' });
     const link = (id, text) => el('a', { href: '#' + id, 'aria-current': page === id ? 'page' : false }, text);
@@ -130,9 +151,9 @@
       el('aside', { class: 'side' },
         el('div', { class: 'brand' }, 'Mirror Feed Research'),
         el('div', {}, el('div', { class: 'nav-label' }, 'Researcher'), el('nav', { class: 'nav', 'aria-label': 'Main' },
-          link('posts', 'Posts'), link('study', 'Study'), link('preview', 'Preview'), link('results', 'Results'))),
+          link('posts', '1. Posts'), link('study', '2. Study'), link('preview', '3. Preview'), link('results', '4. Results'))),
         el('div', { class: 'side-foot' }, el('button', { class: 'btn-ghost', type: 'button', onclick: () => signOut() }, 'Close researcher page'))),
-      main));
+      el('div', { class: 'content' }, helpBox(), main)));
     if (page === 'study') R.studyPage(main);
     else if (page === 'preview') R.previewPage(main);
     else if (page === 'results') R.resultsPage(main);
