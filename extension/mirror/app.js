@@ -320,10 +320,16 @@
   }
   function fmtTime(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
 
+  // A study can switch the timer off. Then the person says when they are done, and "Stop" still means quitting.
+  function timed() { return !(state.design && state.design.study.timer === false); }
   function viewSession() {
-    var bar = '<div class="stopbar" role="region" aria-label="Stop button"><div class="timer"><div class="ring-t" id="ring" style="--p:' + Math.round(state.remaining / SESSION_SECONDS * 100) + '"><span id="clock">' + fmtTime(state.remaining) + '</span></div><span>Time left<br>Stop any time</span></div>' +
-      '<button class="btn stop" data-stop>Stop</button></div>';
-    var side = '<div class="side stack"><div><p class="eyebrow">The feed</p><h2>Scroll like you normally would</h2><p class="muted" style="margin-top:8px">Like, watch, skip. Nothing you do here is posted anywhere. All accounts and posts are invented. When you are done, or if you want to stop, press <b>Stop</b>. Please end the session only with the Stop button.</p></div></div>';
+    var bar = '<div class="stopbar" role="region" aria-label="Stop button">' + (timed() ?
+      '<div class="timer"><div class="ring-t" id="ring" style="--p:' + Math.round(state.remaining / SESSION_SECONDS * 100) + '"><span id="clock">' + fmtTime(state.remaining) + '</span></div><span>Time left<br>Stop any time</span></div>' +
+      '<button class="btn stop" data-stop>Stop</button>' :
+      '<div class="timer"><span>No time limit<br>Stop any time</span></div>' +
+      '<span class="row"><button class="btn accent" data-done>I am done</button><button class="btn stop" data-stop>Stop</button></span>') + '</div>';
+    var side = '<div class="side stack"><div><p class="eyebrow">The feed</p><h2>Scroll like you normally would</h2><p class="muted" style="margin-top:8px">Like, watch, skip. Nothing you do here is posted anywhere. All accounts and posts are invented. ' +
+      (timed() ? 'When you are done, or if you want to stop, press <b>Stop</b>. Please end the session only with the Stop button.' : 'When you have finished scrolling, press <b>I am done</b>. If you want to quit the study instead, press <b>Stop</b>.') + '</p></div></div>';
     if (state.design) return bar + '<div class="session"><div id="fv-host" class="fv-app"></div>' + side + '</div>';
     var names = ['lena.moves', 'chef_marco', 'kai.run', 'ana', 'jo', 'zoe.art', 'omar'];
     var stories = names.map(function (n, i) { return '<div class="story"><div class="ring"><i style="background:hsl(' + (i * 47) + ' 55% 55%)"></i></div>' + n + '</div>'; }).join('');
@@ -360,7 +366,7 @@
     state.feedNode = null;
     state.feed = state.design ? studyFeed(state.design, state.choice.topics, videoShare, state.code) : F.buildFeed(state.choice.topics, videoShare, state.group, 36, aiShare);
     state.events = {};
-    state.feed.forEach(function (p) { state.events[p.id] = { seen: false, dwellMs: 0, liked: false, commented: 0 }; });
+    state.feed.forEach(function (p) { state.events[p.id] = { seen: false, dwellMs: 0, liked: false, commented: 0, linkTaps: 0 }; });
     state.remaining = SESSION_SECONDS;
     go(4);
     setupSession();
@@ -376,8 +382,9 @@
       var heart = e.target.closest('[data-like]');
       if (heart) { ev.liked = !ev.liked; heart.classList.toggle('on', ev.liked); }
       if (e.target.closest('[data-cmt]')) ev.commented++;
+      if (e.target.closest('[data-link]')) ev.linkTaps++;
     });
-    timer = setInterval(function () {
+    if (timed()) timer = setInterval(function () {
       state.remaining--;
       var clock = document.getElementById('clock'); if (clock) clock.textContent = fmtTime(Math.max(0, state.remaining));
       var ring = document.getElementById('ring'); if (ring) ring.style.setProperty('--p', Math.max(0, state.remaining) / SESSION_SECONDS * 100);
@@ -386,8 +393,9 @@
   }
   // Every 250 ms: while at least 60% of a post's picture is on screen, its time counts. A post is "seen" after 1 second.
   function measure(scroller) {
-    var now = Date.now(), dt = now - last, box = scroller.getBoundingClientRect();
+    var now = Date.now(), dt = Math.min(now - last, 1000), box = scroller.getBoundingClientRect();
     last = now;
+    if (document.hidden) return;      // the person is in another app or tab, for example after tapping a link
     scroller.querySelectorAll('[data-art]').forEach(function (art) {
       var r = art.getBoundingClientRect();
       var shown = Math.max(0, Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top)) / r.height;
@@ -435,7 +443,7 @@
   function buildResult() {
     var events = state.feed.map(function (p) {
       var e = state.events[p.id];
-      return { post: p.id, campaign: !!p.influence, seen: e.seen, dwell_ms: Math.round(e.dwellMs), liked: e.liked, comment_taps: e.commented };
+      return { post: p.id, campaign: !!p.influence, seen: e.seen, dwell_ms: Math.round(e.dwellMs), liked: e.liked, comment_taps: e.commented, link_taps: e.linkTaps || 0 };
     });
     var out = {
       schema: 'mirror-result/1', version: VERSION,
@@ -687,6 +695,7 @@
     else if (t.hasAttribute('data-copy')) { try { navigator.clipboard.writeText(state.code); t.textContent = 'Copied \u2713'; } catch (e) { t.textContent = 'Select and copy the code above'; } }
     else if (t.hasAttribute('data-start')) startSession();
     else if (t.hasAttribute('data-stop')) stopPressed();
+    else if (t.hasAttribute('data-done')) timeUp();
     else if (t.hasAttribute('data-finish')) finish();
     else if (t.hasAttribute('data-restart')) {
       state.pre = blankAnswers(); state.post = blankAnswers(); state.q = { notice: null, noticeText: '', accuracy: null, about: '', discomfort: null, discomfortText: '', hours: '', age: '', gender: '' };

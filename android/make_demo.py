@@ -28,7 +28,7 @@ def main():
         if p.get('image'):
             (out / 'media').mkdir(exist_ok=True)
             shutil.copy(SERVER_DATA / 'media' / (p['image'] + '.jpg'), out / 'media')
-    design = lambda items: {'study': {'feed_length': study['feed_length'], 'mode': study['mode'], 'items': items}, 'posts': keep, 'labels': LABELS}
+    design = lambda items: {'study': {'feed_length': study['feed_length'], 'mode': study['mode'], 'timer': False, 'items': items}, 'posts': keep, 'labels': LABELS}
     demo = {'control': design(control['items']), 'influence': design(campaign['items'])}
     (out / 'demo.js').write_text('window.MIRROR_DEMO = %s;\n' % json.dumps(demo, separators=(',', ':')))
     print('offline demo: %d posts, %d injected' % (len(keep), len(campaign['items'])))
