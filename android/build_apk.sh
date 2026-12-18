@@ -21,7 +21,7 @@ printf '%s' "${SERVER_URL:-}" > build/assets/server.txt
 
 "$BT/aapt2" compile --dir res -o build/compiled
 "$BT/aapt2" link -o build/base.apk -I "$JAR" --manifest AndroidManifest.xml \
-  --min-sdk-version 24 --target-sdk-version 34 --version-code 3 --version-name 0.3.0 \
+  --min-sdk-version 24 --target-sdk-version 34 --version-code 4 --version-name 0.4.0 \
   -A build/assets build/compiled/*.flat
 javac -source 8 -target 8 -Xlint:-options -bootclasspath "$JAR" -d build/classes $(find src -name '*.java')
 "$BT/d8" --lib "$JAR" --min-api 24 --output build/dex $(find build/classes -name '*.class')
