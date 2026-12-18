@@ -1,0 +1,35 @@
+{
+ "A genvideo inside": {
+  "accuracy": 0.9839965450831314,
+  "auc": 0.9975256978130186,
+  "unsure_zone": "answers 96% of videos, 99% right"
+ },
+ "B shofo inside": {
+  "accuracy": 0.7730883813306852
+ },
+ "C genvideo -> shofo": {
+  "accuracy": 0.5614862628268785,
+  "auc": 0.6549983449189011,
+  "unsure_zone": "answers 58% of videos, 60% right"
+ },
+ "D shofo -> genvideo": {
+  "accuracy": 0.7273928561235072,
+  "auc": 0.8072239294446717,
+  "unsure_zone": "answers 35% of videos, 90% right"
+ },
+ "E weight 1": {
+  "accuracy": 0.7077292287322078,
+  "auc": 0.7873717312148296,
+  "std": 0.0053219029150069685
+ },
+ "E weight 5": {
+  "accuracy": 0.7425686858656075,
+  "auc": 0.8272922873220787,
+  "std": 0.007923051450307373
+ },
+ "E weight 20": {
+  "accuracy": 0.7602284011916585,
+  "auc": 0.8333333333333334,
+  "std": 0.020382886507425507
+ }
+}

@@ -1,0 +1,34 @@
+{
+ "test_social": {
+  "current": {
+   "right_overall": 0.5900000000000001,
+   "real_called_AI": 0.2,
+   "AI_called_AI": 0.38666666666666666,
+   "real_called_normal": 0.3,
+   "not_sure": 0.47
+  },
+  "trial": {
+   "right_overall": 0.86,
+   "real_called_AI": 0.04666666666666667,
+   "AI_called_AI": 0.64,
+   "real_called_normal": 0.88,
+   "not_sure": 0.16666666666666666
+  }
+ },
+ "test_tiktok": {
+  "current": {
+   "right_overall": 0.7382150423728813,
+   "real_called_AI": 0.09491525423728814,
+   "AI_called_AI": 0.465625,
+   "real_called_normal": 0.4779661016949153,
+   "not_sure": 0.4439024390243902
+  },
+  "trial": {
+   "right_overall": 0.7170286016949152,
+   "real_called_AI": 0.11186440677966103,
+   "AI_called_AI": 0.475,
+   "real_called_normal": 0.5288135593220339,
+   "not_sure": 0.36260162601626017
+  }
+ }
+}

@@ -1,0 +1,74 @@
+[
+ {
+  "model": "umm-maybe/AI-image-detector",
+  "set": "photos",
+  "accuracy": 0.615,
+  "ai_caught": 0.41,
+  "real_passed": 0.82,
+  "auc": 0.6506,
+  "mean_score_ai": 0.4588518656697124,
+  "mean_score_real": 0.2734079339541495,
+  "images": 200,
+  "ms_per_image": 40.73023557662964
+ },
+ {
+  "model": "umm-maybe/AI-image-detector",
+  "set": "faces",
+  "accuracy": 0.525,
+  "ai_caught": 0.45,
+  "real_passed": 0.6,
+  "auc": 0.5345,
+  "mean_score_ai": 0.47711041365750134,
+  "mean_score_real": 0.447063822846394,
+  "images": 200,
+  "ms_per_image": 22.79550075531006
+ },
+ {
+  "model": "Organika/sdxl-detector",
+  "set": "photos",
+  "accuracy": 0.7250000000000001,
+  "ai_caught": 0.81,
+  "real_passed": 0.64,
+  "auc": 0.8079,
+  "mean_score_ai": 0.8044913835450825,
+  "mean_score_real": 0.3859435050848552,
+  "images": 200,
+  "ms_per_image": 29.709938764572144
+ },
+ {
+  "model": "Organika/sdxl-detector",
+  "set": "faces",
+  "accuracy": 0.485,
+  "ai_caught": 0.03,
+  "real_passed": 0.94,
+  "auc": 0.5303,
+  "mean_score_ai": 0.038943623203475726,
+  "mean_score_real": 0.050918453626836266,
+  "images": 200,
+  "ms_per_image": 22.523576021194458
+ },
+ {
+  "model": "dima806/ai_vs_human_generated_image_detection",
+  "set": "photos",
+  "accuracy": 0.565,
+  "ai_caught": 0.14,
+  "real_passed": 0.99,
+  "auc": 0.6665,
+  "mean_score_ai": 0.16454711304977537,
+  "mean_score_real": 0.03411781826522201,
+  "images": 200,
+  "ms_per_image": 21.95857048034668
+ },
+ {
+  "model": "dima806/ai_vs_human_generated_image_detection",
+  "set": "faces",
+  "accuracy": 0.485,
+  "ai_caught": 0.0,
+  "real_passed": 0.97,
+  "auc": 0.4752,
+  "mean_score_ai": 0.021086583584547042,
+  "mean_score_real": 0.04237052143551409,
+  "images": 200,
+  "ms_per_image": 15.155503749847412
+ }
+]
