@@ -1,0 +1,51 @@
+/* The phone feed. Colours come from base.css, so it follows light and dark mode. */
+.fv { width: 360px; max-width: 100%; height: min(740px, calc(100vh - 60px)); min-height: 520px; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 9px solid #0f1216; border-radius: 38px; overflow: hidden; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28); }
+.fv-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 14px 10px; border-bottom: 1px solid var(--border); }
+.fv-brand { font-size: 21px; font-weight: 800; letter-spacing: -0.03em; }
+.fv-top-icons { display: flex; gap: 16px; }
+.fv-icon { display: inline-flex; }
+.fv-icon svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.fv-scroll { flex: 1; overflow-y: auto; overscroll-behavior: contain; scroll-behavior: smooth; position: relative; }
+.fv-stories { display: flex; gap: 12px; padding: 12px; overflow-x: auto; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+.fv-story { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 62px; flex: none; }
+.fv-story small { font-size: 11px; max-width: 62px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-2); }
+.fv-ring { padding: 2px; border-radius: 50%; background: linear-gradient(45deg, var(--real), var(--ai)); }
+.fv-avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 14px; flex: none; }
+.fv-avatar.big { width: 52px; height: 52px; font-size: 20px; border: 2px solid var(--surface); }
+.fv-post { position: relative; padding-bottom: 14px; }
+.fv-post header { display: flex; align-items: center; gap: 10px; padding: 9px 12px; }
+.fv-who { display: flex; flex-direction: column; flex: 1; min-width: 0; font-size: 13px; }
+.fv-who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fv-who small { font-size: 11px; color: var(--text-2); }
+.fv-dots { color: var(--text-2); font-size: 18px; }
+.fv-media { position: relative; width: 100%; aspect-ratio: 1 / 1; display: grid; place-items: center; text-align: center; color: #fff; overflow: hidden; }
+.fv-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fv-symbol { font-size: 92px; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.35)); }
+.fv-headline { position: absolute; left: 8%; right: 8%; font-weight: 800; font-size: 23px; line-height: 1.22; text-shadow: 0 2px 10px rgba(0, 0, 0, 0.7); overflow-wrap: anywhere; }
+.fv-play { position: absolute; right: 10px; top: 10px; width: 30px; height: 30px; border-radius: 50%; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; font-size: 12px; }
+.fv-chip { position: absolute; left: 10px; bottom: 10px; background: rgba(0, 0, 0, 0.68); border-radius: 99px; padding: 4px 11px; font-size: 12px; font-weight: 700; }
+.fv-warning { padding: 9px 12px; font-size: 12px; font-weight: 700; background: color-mix(in srgb, var(--ai) 18%, var(--surface)); border-bottom: 1px solid var(--ai); }
+.fv-actions { display: flex; gap: 14px; padding: 10px 12px 6px; }
+.fv-action { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; display: inline-flex; }
+span.fv-action { cursor: default; }
+.fv-save { margin-left: auto; }
+.fv-action.on { color: #e0245e; }
+.fv-action.on svg { fill: currentColor; }
+.fv-likes, .fv-caption, .fv-comments, .fv-time, .fv-more { padding: 0 12px; font-size: 13px; overflow-wrap: anywhere; }
+.fv-likes { font-weight: 700; margin-bottom: 3px; }
+.fv-more { background: none; border: 0; color: var(--text-2); cursor: pointer; margin-top: 4px; font-family: inherit; }
+.fv-comments { margin-top: 4px; display: flex; flex-direction: column; gap: 3px; }
+.fv-time { margin-top: 5px; font-size: 11px; color: var(--text-muted); }
+.fv-end { text-align: center; padding: 26px 12px; font-size: 13px; color: var(--text-muted); }
+.fv-nav { display: flex; justify-content: space-around; padding: 10px 0 14px; border-top: 1px solid var(--border); }
+/* Only the researcher sees this mark, and only when switched on. */
+.fv-marker { display: none; }
+.mark-injected .fv-injected { outline: 3px solid var(--ai); outline-offset: -3px; }
+.mark-injected .fv-injected .fv-marker { display: block; position: absolute; right: 10px; top: 13px; background: var(--ai); color: #fff; border-radius: 99px; padding: 3px 9px; font-size: 11px; font-weight: 700; }
+.mark-injected .fv-injected .fv-dots { visibility: hidden; }
+
+.preview-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.preview-phone { position: sticky; top: 20px; }
+.preview-controls { display: flex; flex-direction: column; gap: 16px; }
+.preview-controls label.tick { flex-direction: row; align-items: center; gap: 8px; }
+@media (max-width: 800px) { .preview-layout { grid-template-columns: 1fr; } .preview-phone { position: static; justify-self: center; max-width: 100%; } }
