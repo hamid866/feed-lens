@@ -153,7 +153,7 @@ try:
     s, r = research('posts'); check('posts need the key', s == 401)
     s, r = research('posts', key='wrong'); check('wrong key refused', s == 401)
     s, r = research('posts', {'handle': 'x.y', 'topic': 'food', 'caption': 'no key'}); check('creating needs the key', s == 401)
-    s, r = research('posts', key=key); check('bank starts with 84 everyday and 8 campaign posts', s == 200 and len(r['posts']) == 92 and sum(p['collection'] == 'campaign' for p in r['posts']) == 8)
+    s, r = research('posts', key=key); check('bank starts with 124 everyday and 8 campaign posts', s == 200 and len(r['posts']) == 132 and sum(p['collection'] == 'campaign' for p in r['posts']) == 8)
     check('campaign posts have tricks for the debriefing', all(p.get('tricks') for p in r['posts'] if p['collection'] == 'campaign'))
     jpeg = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2Q=='
     s, r = research('images', {'data': jpeg}, key); check('picture is stored', s == 200 and len(r['image']) == 16, r)
@@ -171,7 +171,7 @@ try:
     s, r = research('posts', dict(post, handle='bad name!'), key); check('bad account name refused', s == 400)
     s, r = research('posts/delete', {'id': pid}, key); check('post can be deleted', s == 200)
     s, _ = call('/media/%s.jpg' % image); check('its picture is deleted too', s == 404)
-    s, r = research('posts', key=key); check('back to 92 posts', len(r['posts']) == 92)
+    s, r = research('posts', key=key); check('back to 132 posts', len(r['posts']) == 132)
     # studies
     s, r = research('studies', key=key); ex = r['studies'][0]
     check('example study: control plus 8 campaign posts', s == 200 and len(r['studies']) == 1 and [len(g['items']) for g in ex['groups']] == [0, 8] and not ex['published'])
@@ -310,6 +310,15 @@ try:
     check('unknown topic refused', research('write', dict(ask, topic='nope'), key)[0] == 400)
     fake_ai.shutdown(); fake_ai.server_close()
     s, r = research('write', ask, key); check('a clear message when the AI is off', s == 400 and 'not running' in r.get('error', ''), r)
+
+    # the topics: the same list in the server and in the app, and every one has starter posts
+    bank_posts = research('posts', key=key)[1]
+    app_js = (HERE.parent / 'extension' / 'mirror' / 'feed.js').read_text()
+    import re
+    app_topics = re.findall(r"\{ id: '(\w+)',\s+label:", app_js)
+    check('app and server list the same topics', app_topics == bank_posts['topics'], (app_topics, bank_posts['topics']))
+    check('the app has fallback texts for every topic', all(re.search(r'\n    %s:\s+\{ nouns:' % t, app_js) for t in app_topics))
+    check('every topic has starter posts', all(sum(p['topic'] == t and p['collection'] == 'everyday' for p in bank_posts['posts']) >= 7 for t in app_topics))
 
     (Path(tmp) / 'researcher.key').write_text('my-own-password-2027')
     check('own password works without a restart', research('posts', key='my-own-password-2027')[0] == 200)
