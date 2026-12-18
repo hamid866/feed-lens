@@ -37,6 +37,8 @@ Choose a group and scroll. This is what a participant sees. Nothing is recorded.
 After people have taken part, compare the groups. Download the CSV files for your analysis.
 
 ## Take part (as a participant)
+- **From the dashboard:** press **Open Mirror Feed**. It opens the study page in a new tab.
+  To donate, first press **Export → Mirror Feed file**, then choose that file on the donate screen.
 - **On this Mac:** open http://localhost:8080/?dev=1 . With `?dev=1` the login code is filled in for you (practice only).
 - **Friends on an Android phone:** send them `docs/android/MirrorFeed.apk` through Google Drive.
   They choose **Offline demo**. Their sessions are **not** sent to your results, and the demo shows the
