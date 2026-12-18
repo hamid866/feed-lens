@@ -1,0 +1,30 @@
+{
+ "current": {
+  "right_overall": 0.7289459745762712,
+  "real_called_AI": 0.11864406779661017,
+  "AI_called_AI": 0.453125,
+  "real_called_normal": 0.2033898305084746,
+  "not_sure": 0.5934959349593496
+ },
+ "new, C=1": {
+  "right_overall": 0.7382150423728813,
+  "real_called_AI": 0.09491525423728814,
+  "AI_called_AI": 0.465625,
+  "real_called_normal": 0.4779661016949153,
+  "not_sure": 0.4439024390243902
+ },
+ "new, C=3": {
+  "right_overall": 0.7301377118644068,
+  "real_called_AI": 0.13559322033898308,
+  "AI_called_AI": 0.525,
+  "real_called_normal": 0.5152542372881356,
+  "not_sure": 0.3626016260162601
+ },
+ "new, C=10": {
+  "right_overall": 0.7171080508474577,
+  "real_called_AI": 0.17288135593220338,
+  "AI_called_AI": 0.565625,
+  "real_called_normal": 0.5220338983050847,
+  "not_sure": 0.30243902439024384
+ }
+}

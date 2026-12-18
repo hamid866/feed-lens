@@ -1,0 +1,34 @@
+<!doctype html><meta charset="utf-8"><title>Detector test with small JPEG frames</title>
+<body style="font:14px Arial;padding:20px"><pre id="out">starting…</pre>
+<script src="ort/ort.wasm.min.js"></script><script src="detector.js"></script>
+<script>
+// Same path as the extension: video frame -> 320 px JPEG data URL (quality 0.8) -> 4 frames -> detector.
+// Open with the whole project folder served:  /extension/detector/test_small.html?n=24
+(async function () {
+  var out = document.getElementById('out'), say = function (t) { out.textContent += '\n' + t; };
+  var n = Number(new URLSearchParams(location.search).get('n')) || 24;
+  await FLDetector.init(location.pathname.replace(/test_small\.html$/, ''));
+  var manifest = (await (await fetch('/detector/data/videos/manifest.json')).json()).items;
+  var ref = await (await fetch('/detector/results/ref_scores.json')).json();
+  var step = Math.max(1, Math.floor(manifest.length / n)), same = 0, total = 0, maxDiff = 0, right = 0, unsure = 0;
+  for (var i = 0; i < manifest.length && total < n; i += step) {
+    var it = manifest[i], urls = [];
+    for (var k of [0, 2, 4, 6]) {
+      var bmp = await createImageBitmap(await (await fetch('/detector/' + it.frames[k])).blob());
+      var s = Math.min(1, 320 / Math.max(bmp.width, bmp.height)), c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * s); c.height = Math.round(bmp.height * s); c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      urls.push(c.toDataURL('image/jpeg', 0.8));
+    }
+    var frames = []; for (var u of urls) frames.push(await createImageBitmap(await (await fetch(u)).blob()));
+    var r = await FLDetector.classify(frames), py = ref[it.video_id].score;
+    maxDiff = Math.max(maxDiff, Math.abs(r.score - py)); if ((r.score >= .5) === (py >= .5)) same++;
+    if (r.label === 'unsure') unsure++; else if ((r.label === 'ai') === (it.label === 'ai')) right++;
+    total++;
+  }
+  say('videos ' + total + ' (4 small JPEG frames each)');
+  say('largest score difference to the Python 8-frame score: ' + maxDiff.toFixed(3));
+  say('same AI/real decision as Python: ' + same + ' of ' + total);
+  say('answered (not unsure): ' + (total - unsure) + ', of those right: ' + right + ' (these videos were used for training, so this is NOT the accuracy)');
+  window.SMALL = { total: total, same: same, maxDiff: maxDiff }; say('DONE');
+})().catch(function (e) { document.getElementById('out').textContent += '\nERROR: ' + e.message; window.SMALL_ERROR = e.message; });
+</script>

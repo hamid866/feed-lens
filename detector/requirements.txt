@@ -1,0 +1,7 @@
+numpy
+pillow
+torch
+transformers
+scikit-learn
+opencv-python-headless
+pyarrow

@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><title>Detector parity test</title>
+<body style="font:14px Arial;padding:20px"><h3>Detector test (in this browser)</h3><pre id="out">starting…</pre>
+<script src="ort/ort.wasm.min.js"></script><script src="detector.js"></script>
+<script>
+// Opens with  /extension/detector/test.html?n=24  when the whole project folder is served (frames come from /detector/data/videos).
+(async function () {
+  var out = document.getElementById('out'), say = function (t) { out.textContent += '\n' + t; };
+  var n = Number(new URLSearchParams(location.search).get('n')) || 24;
+  var base = location.pathname.replace(/test\.html$/, '');
+  var t0 = performance.now();
+  await FLDetector.init(base);
+  say('model loaded in ' + Math.round(performance.now() - t0) + ' ms');
+  var manifest = (await (await fetch('/detector/data/videos/manifest.json')).json()).items;
+  var ref = await (await fetch('/detector/results/ref_scores.json')).json();
+  var step = Math.max(1, Math.floor(manifest.length / n)), rows = [], maxDiff = 0, same = 0, t1 = performance.now(), frames = 0;
+  for (var i = 0; i < manifest.length && rows.length < n; i += step) {
+    var it = manifest[i], bmps = [];
+    for (var f of it.frames) { bmps.push(await createImageBitmap(await (await fetch('/detector/' + f)).blob())); }
+    var r = await FLDetector.classify(bmps); frames += bmps.length;
+    var py = ref[it.video_id].score, diff = Math.abs(r.score - py); maxDiff = Math.max(maxDiff, diff);
+    if ((r.score >= .5) === (py >= .5)) same++;
+    rows.push({ id: it.video_id, label: it.label, js: r.score.toFixed(3), py: py.toFixed(3), diff: diff.toFixed(3), call: r.label });
+  }
+  say('videos: ' + rows.length + ', frames: ' + frames + ', ' + Math.round((performance.now() - t1) / frames) + ' ms per frame');
+  say('largest score difference to the Python version: ' + maxDiff.toFixed(3));
+  say('same AI/real decision as Python on ' + same + ' of ' + rows.length + ' videos');
+  window.PARITY = { rows: rows, maxDiff: maxDiff, same: same, total: rows.length };
+  say('DONE');
+})().catch(function (e) { document.getElementById('out').textContent += '\nERROR: ' + e.message; window.PARITY_ERROR = e.message; });
+</script>

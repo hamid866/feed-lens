@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feed Lens detector demo</title>
+<style>
+  :root { --bg:#f6f6f4; --card:#fff; --text:#15181c; --muted:#6a7078; --line:#e2e2de; --ai:#d9541f; --real:#1f7a3a; --unsure:#8a7a1f; --accent:#4b45e6; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#111418; --card:#1a1f25; --text:#eef1f4; --muted:#9aa3ad; --line:#2a313a; --ai:#ee7242; --real:#4cc26f; --unsure:#d6c24a; --accent:#8b86ff; } }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.5 system-ui,-apple-system,Segoe UI,Arial,sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:28px 16px 60px; }
+  h1 { font-size:28px; margin:0 0 6px; letter-spacing:-.02em; }
+  .muted { color:var(--muted); } .small { font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:20px; margin-top:18px; }
+  .drop { border:2px dashed var(--line); border-radius:16px; padding:34px 16px; text-align:center; transition:.15s; }
+  .drop.over { border-color:var(--accent); background:color-mix(in srgb, var(--accent) 8%, transparent); }
+  button, .btn { font:inherit; font-weight:700; border:0; border-radius:12px; padding:11px 20px; background:var(--accent); color:#fff; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:wait; }
+  video { width:100%; max-height:360px; border-radius:12px; background:#000; }
+  .grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:18px; align-items:start; }
+  @media (max-width:700px) { .grid { grid-template-columns:1fr; } }
+  .strip { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:12px; }
+  .strip div { position:relative; } .strip canvas { width:100%; border-radius:8px; display:block; background:#000; }
+  .strip b { position:absolute; right:4px; bottom:4px; background:rgba(0,0,0,.7); color:#fff; font-size:12px; padding:1px 6px; border-radius:99px; }
+  .verdict { font-size:34px; font-weight:800; letter-spacing:-.02em; margin:0; }
+  .ai { color:var(--ai); } .real { color:var(--real); } .unsure { color:var(--unsure); }
+  .meter { position:relative; height:14px; border-radius:99px; margin:16px 0 4px; background:linear-gradient(90deg,var(--real),var(--unsure) 50%,var(--ai)); }
+  .meter i { position:absolute; top:-5px; width:4px; height:24px; background:var(--text); border-radius:2px; transform:translateX(-2px); }
+  .ends { display:flex; justify-content:space-between; font-size:12px; color:var(--muted); }
+  .note { border-left:4px solid var(--unsure); padding:10px 14px; background:color-mix(in srgb, var(--unsure) 10%, transparent); border-radius:8px; margin-top:14px; font-size:14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Is this video AI-made?</h1>
+  <p class="muted">Drop in a video. Feed Lens looks at 8 pictures from it with a small AI model that runs <b>in this browser</b>. The video is not uploaded and not stored.</p>
+
+  <div class="card">
+    <div class="drop" id="drop"><p style="margin:0 0 12px"><b>Drop a video here</b> or</p><button id="pick">Choose a video file</button><input type="file" id="file" accept="video/*" hidden>
+      <p class="muted small" style="margin:12px 0 0" id="status">Loading the model…</p></div>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <div class="grid">
+      <div><video id="video" controls muted playsinline></video><div class="strip" id="strip"></div></div>
+      <div>
+        <p class="muted small" style="margin:0">The detector's estimate</p>
+        <p class="verdict" id="verdict">–</p>
+        <div class="meter"><i id="needle" style="left:50%"></i></div>
+        <div class="ends"><span>normal</span><span id="scoretxt">score</span><span>AI</span></div>
+        <p class="muted small" id="timing" style="margin-top:14px"></p>
+        <div class="note"><b>This is an estimate, not proof.</b> In tests on real short videos it was right about 77 to 80% of the time. It is weaker on AI styles it has not seen. The label “not sure” means it was close to 50/50.</div>
+      </div>
+    </div>
+  </div>
+  <p class="muted small" style="margin-top:22px">Feed Lens detector, version 0.1. Model: CLIP image encoder (8-bit) with a small classifier trained on 97 short videos from a public research dataset. Everything runs on your own device.</p>
+</main>
+<script src="ort/ort.wasm.min.js"></script>
+<script src="detector.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var base = location.pathname.replace(/[^/]*$/, '');
+  var ready = FLDetector.init(base).then(function () { $('status').textContent = 'Model ready. Nothing leaves this device.'; })
+    .catch(function (e) { $('status').textContent = 'The model could not be loaded: ' + e.message; throw e; });
+
+  var NAMES = { ai: 'Likely AI-made', real: 'Likely normal', unsure: 'Not sure' };
+  function seek(video, t) {
+    return new Promise(function (resolve) {
+      video.addEventListener('seeked', function f() {
+        video.removeEventListener('seeked', f);
+        if (video.readyState >= 2) return resolve();
+        video.addEventListener('loadeddata', function g() { video.removeEventListener('loadeddata', g); resolve(); });
+      });
+      video.currentTime = t;
+    });
+  }
+
+  async function run(file) {
+    await ready;
+    var btn = $('pick'); btn.disabled = true; $('result').hidden = false; $('strip').innerHTML = ''; $('verdict').textContent = '…'; $('verdict').className = 'verdict';
+    var video = $('video'); video.src = URL.createObjectURL(file);
+    $('status').textContent = 'Reading ' + file.name + '…';
+    await new Promise(function (res, rej) { video.onloadedmetadata = res; video.onerror = function () { rej(new Error('This video format cannot be played by the browser.')); }; }).catch(function (e) { $('status').textContent = e.message; btn.disabled = false; throw e; });
+    if (!isFinite(video.duration)) {          // some recorded videos do not say how long they are: ask the browser to find out
+      await new Promise(function (r) { video.addEventListener('durationchange', function f() { if (isFinite(video.duration)) { video.removeEventListener('durationchange', f); r(); } }); video.currentTime = 1e9; });
+      video.currentTime = 0;
+    }
+    var d = video.duration, n = 8, frames = [], t0 = performance.now();
+    for (var k = 0; k < n; k++) {
+      await seek(video, (k + 0.5) / n * d);
+      frames.push(await createImageBitmap(video));
+      var c = document.createElement('canvas'); c.width = 160; c.height = Math.round(160 * frames[k].height / frames[k].width); c.getContext('2d').drawImage(frames[k], 0, 0, c.width, c.height);
+      var cell = document.createElement('div'); cell.appendChild(c); $('strip').appendChild(cell);
+      $('status').textContent = 'Looking at picture ' + (k + 1) + ' of ' + n + '…';
+    }
+    var scores = [];
+    for (var i = 0; i < frames.length; i++) {
+      scores.push((await FLDetector.scoreFrames([frames[i]]))[0]);
+      var tag = document.createElement('b'); tag.textContent = Math.round(scores[i] * 100) + '%'; $('strip').children[i].appendChild(tag);
+    }
+    var r = FLDetector.decide(scores);
+    $('verdict').textContent = NAMES[r.label]; $('verdict').className = 'verdict ' + r.label;
+    $('needle').style.left = (r.score * 100) + '%'; $('scoretxt').textContent = 'AI score ' + Math.round(r.score * 100) + '%';
+    $('timing').textContent = 'Each picture shows its own AI score. Result from the average of ' + n + ' pictures, in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' seconds, on this device.';
+    $('status').textContent = 'Done. Drop another video to try again.';
+    frames.forEach(function (f) { f.close && f.close(); });
+    btn.disabled = false;
+    window.LAST = r;
+  }
+  window.demoRun = run;
+
+  $('pick').onclick = function () { $('file').click(); };
+  $('file').onchange = function () { if (this.files[0]) run(this.files[0]); };
+  var drop = $('drop');
+  ['dragenter', 'dragover'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.add('over'); }); });
+  ['dragleave', 'drop'].forEach(function (n) { drop.addEventListener(n, function (e) { e.preventDefault(); drop.classList.remove('over'); }); });
+  drop.addEventListener('drop', function (e) { var f = e.dataTransfer.files[0]; if (f) run(f); });
+})();
+</script>
+</body>
+</html>

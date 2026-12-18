@@ -1,0 +1,42 @@
+[
+ {
+  "model": "CLIP ViT-B/32 (current)",
+  "repo": "openai/clip-vit-base-patch32",
+  "dims": 512,
+  "accuracy": 0.7628434293280371,
+  "std": 0.011288017109901674,
+  "auc": 0.8502648129758358
+ },
+ {
+  "model": "CLIP ViT-B/16",
+  "repo": "openai/clip-vit-base-patch16",
+  "dims": 512,
+  "accuracy": 0.7851539225422046,
+  "std": 0.007498704704551977,
+  "auc": 0.8779874213836478
+ },
+ {
+  "model": "CLIP ViT-L/14",
+  "repo": "openai/clip-vit-large-patch14",
+  "dims": 768,
+  "accuracy": 0.7981132075471697,
+  "std": 0.008457545388025291,
+  "auc": 0.8829030122476003
+ },
+ {
+  "model": "DINOv2 base",
+  "repo": "facebook/dinov2-base",
+  "dims": 768,
+  "accuracy": 0.702019198940748,
+  "std": 0.009882566715319695,
+  "auc": 0.774875868917577
+ },
+ {
+  "model": "DINOv2 small",
+  "repo": "facebook/dinov2-small",
+  "dims": 384,
+  "accuracy": 0.698924197285667,
+  "std": 0.009015164608190409,
+  "auc": 0.7689837802052301
+ }
+]
