@@ -81,7 +81,7 @@
     var host = document.getElementById('fv-host');
     if (!host) return;
     if (!state.feedNode) {
-      state.feedNode = window.FeedView(state.feed.map(function (p) { return { post: p.bank, label: p.label }; }), state.design.labels);
+      state.feedNode = window.FeedView(state.feed.map(function (p) { return { post: p.bank, label: p.label }; }), state.design.labels, { layout: state.design.study.layout });
       state.feedNode.querySelector('.fv-scroll').id = 'scroller';
     }
     host.appendChild(state.feedNode);

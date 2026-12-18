@@ -51,7 +51,7 @@
 
     const newStudy = () => {
       if (dirty && !window.confirm('Leave without saving your changes?')) return;
-      current = { name: 'New study', feed_length: 36, mode: 'interests', timer: true, groups: [{ name: 'Group A', items: [] }, { name: 'Group B', items: [] }] };
+      current = { name: 'New study', feed_length: 36, mode: 'interests', timer: true, layout: 'instagram', groups: [{ name: 'Group A', items: [] }, { name: 'Group B', items: [] }] };
       currentId = '';
       dirty = true;
       redraw();
@@ -76,14 +76,19 @@
     timer.checked = current.timer !== false;
     timer.disabled = locked;
     timer.addEventListener('change', () => { current.timer = timer.checked; mark(); });
+    const look = el('select', {}, el('option', { value: 'instagram' }, 'Photo feed (like Instagram)'), el('option', { value: 'tiktok' }, 'Short videos (like TikTok)'));
+    look.value = current.layout || 'instagram';
+    look.disabled = locked;
+    look.addEventListener('change', () => { current.layout = look.value; mark(); });
     const settings = el('section', { class: 'card study' },
       el('div', { class: 'study-fields' },
+        el('label', {}, 'App look', look),
         el('label', {}, 'Study name', field(el('input', { maxlength: 80 }), 'name')),
         el('label', {}, 'Posts in the feed', field(el('input', { type: 'number', min: 5, max: 200 }), 'feed_length', true)),
         el('label', {}, 'How ordinary posts are picked', field(el('select', {}, Object.keys(modes).map((m) => el('option', { value: m }, R.cap(m)))), 'mode'))),
       el('p', { class: 'count', style: 'margin-top:10px' }, modes[current.mode] + '. Campaign posts only appear where you inject them.'),
       el('label', { class: 'timer-switch' }, timer, '30-minute timer (off: people scroll as long as they like)'));
-    settings.querySelector('select').addEventListener('change', () => { settings.querySelector('p').textContent = modes[current.mode] + '. Campaign posts only appear where you inject them.'; });
+    settings.querySelectorAll('select')[1].addEventListener('change', () => { settings.querySelector('p').textContent = modes[current.mode] + '. Campaign posts only appear where you inject them.'; });
 
     // ----- Groups -----
     const groups = el('div', { class: 'groups' }, current.groups.map((group, g) => {
@@ -134,7 +139,7 @@
       }) }, live ? (current.participants ? 'Stop (unpublish)' : 'Unpublish to edit') : locked ? 'Publish again' : 'Save and publish'),
       currentId ? el('button', { class: 'btn-ghost', type: 'button', onclick: () => {
         if (dirty && !window.confirm('Copy the study with your unsaved changes?')) return;
-        current = { name: (current.name + ' (copy)').slice(0, 80), feed_length: current.feed_length, mode: current.mode, timer: current.timer !== false, groups: copy(current.groups) };
+        current = { name: (current.name + ' (copy)').slice(0, 80), feed_length: current.feed_length, mode: current.mode, timer: current.timer !== false, layout: current.layout || 'instagram', groups: copy(current.groups) };
         currentId = '';
         dirty = true;
         redraw();
@@ -179,6 +184,7 @@
     if (current.mode !== 'interests') beyond.push('ordinary posts are not picked by topics');
     if (current.groups.some((x) => x.items.some((i) => i.label))) beyond.push('it shows labels, which the application says are not shown');
     if (current.timer === false) beyond.push('the 30-minute timer is off');
+    if (current.layout === 'tiktok') beyond.push('it looks like a short-video app');
     const linked = new Set(current.groups.flatMap((x) => x.items.map((i) => i.post)));
     if (R.posts().some((p) => p.link && (p.collection === 'everyday' || linked.has(p.id)))) beyond.push('some posts have links to outside pages');
     if (R.posts().some((p) => p.written_by && (p.collection === 'everyday' || linked.has(p.id)))) beyond.push('some post texts were written by AI');

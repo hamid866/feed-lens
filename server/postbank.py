@@ -4,6 +4,7 @@ Posts are rows in the study database; pictures are JPEG files in the data folder
 them (see the researcher key in server.py). Nothing here is about participants.
 """
 import base64
+import hashlib
 import json
 import os
 import re
@@ -18,6 +19,7 @@ COLLECTIONS = ['everyday', 'campaign']
 HANDLE_RE = re.compile(r'^[a-z0-9._]{2,30}$')
 ID_RE = re.compile(r'^[0-9a-f]{16}$')
 MAX_IMAGE_BYTES = 1536 * 1024
+MAX_VIDEO_BYTES = 40 * 1024 * 1024
 
 # The starting posts: the same invented content the app has been building in code.
 EVERYDAY = {
@@ -225,6 +227,11 @@ class PostBank:
         image = str(data.get('image') or '')
         if image and not (ID_RE.match(image) and (self.media / (image + '.jpg')).is_file()):
             raise Invalid('The picture was not found. Please add it again.')
+        video = str(data.get('video') or '')
+        if video and not self.video_path(video):
+            raise Invalid('The video was not found. Please add it again.')
+        if video:
+            kind = 'video'
         link = clean_link(data.get('link'))
         link_text = clean_text(data.get('link_text'), 40) if link else ''
         tricks = data.get('tricks') or []
@@ -233,10 +240,10 @@ class PostBank:
         tricks = [t for t in (clean_text(x, 60) for x in tricks) if t]
         post = {'tricks': tricks, 'handle': clean_handle(data.get('handle')), 'caption': clean_text(data.get('caption'), 500),
                 'headline': clean_text(data.get('headline'), 120), 'topic': topic, 'kind': kind, 'collection': collection,
-                'likes': likes, 'comments': cleaned, 'image': image, 'ai_made': bool(data.get('ai_made')),
+                'likes': likes, 'comments': cleaned, 'image': image, 'video': video, 'ai_made': bool(data.get('ai_made')),
                 'link': link, 'link_text': link_text,
                 'written_by': clean_text(data.get('written_by'), 60)}
-        if not post['caption'] and not image and not post['headline']:
+        if not post['caption'] and not image and not video and not post['headline']:
             raise Invalid('Add a caption, a picture or a headline.')
         pid = str(data.get('id') or '')
         now = time.time()
@@ -252,6 +259,8 @@ class PostBank:
                 self.db.execute('UPDATE posts SET updated=?, json=? WHERE id=?', (now, raw, pid))
         if old and old.get('image') and old['image'] != image:
             self._drop_image(old['image'])
+        if old and old.get('video') and old['video'] != video:
+            self._drop_video(old['video'])
         return pid
 
     def delete(self, pid):
@@ -262,6 +271,8 @@ class PostBank:
             self.db.execute('DELETE FROM posts WHERE id=?', (str(pid),))
         if old.get('image'):
             self._drop_image(old['image'])
+        if old.get('video'):
+            self._drop_video(old['video'])
 
     def add_image(self, data_url):
         """Takes a JPEG as a data: address. The page re-draws every picture first, which removes camera details."""
@@ -289,5 +300,29 @@ class PostBank:
             return
         try:
             (self.media / (image + '.jpg')).unlink()
+        except FileNotFoundError:
+            pass
+
+    def add_video(self, raw):
+        """Takes an MP4 file. Its name comes from its content, so the same file is stored only once."""
+        if len(raw) > MAX_VIDEO_BYTES:
+            raise Invalid('The video is too large. The limit is 40 MB.')
+        if raw[4:8] != b'ftyp':
+            raise Invalid('Only MP4 videos can be stored.')
+        video = hashlib.sha256(raw).hexdigest()[:16]
+        path = self.media / (video + '.mp4')
+        path.write_bytes(raw)
+        os.chmod(path, 0o600)
+        return video
+
+    def video_path(self, video):
+        path = self.media / (video + '.mp4')
+        return path if ID_RE.match(video) and path.is_file() else None
+
+    def _drop_video(self, video):
+        if any(p.get('video') == video for p in self.list()):
+            return
+        try:
+            (self.media / (video + '.mp4')).unlink()
         except FileNotFoundError:
             pass
