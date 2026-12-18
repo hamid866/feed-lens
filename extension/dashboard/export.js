@@ -341,10 +341,6 @@
     },
     zip: zip,                // used by the examples download
     save: download,
-    // Hands the summary to the Mirror page that opens next. Same browser, same origin; Mirror reads it once and deletes it.
-    handoff: function () {
-      try { localStorage.setItem('fl.mirror_handoff', JSON.stringify(buildMirrorFile())); } catch (err) { /* storage blocked: Mirror starts empty */ }
-    },
     _build: buildWorkbook,   // used by tests
     _json: buildJson,
     _html: buildHtml,

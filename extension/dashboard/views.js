@@ -7,6 +7,8 @@
   const REAL = 'var(--real)';
   // The researcher page of the study server. Change this address when the server moves from this Mac.
   const RESEARCH_URL = 'http://localhost:8080/researcher/';
+  // The study page that participants use. ?dev=1 is for practice on this Mac: remove it for a real study.
+  const PARTICIPANT_URL = 'http://localhost:8080/?dev=1';
   const AI = 'var(--ai)';
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -194,7 +196,7 @@
           '<div><div class="nav-label" style="margin-bottom:8px">Dashboard</div><nav class="nav" aria-label="Main">' +
             NAV.map((n) => '<a href="#/' + n[0] + '" data-nav="' + n[0] + '">' + FL.icon(n[2]) + '<span>' + n[1] + '</span></a>').join('') +
           '</nav></div>' +
-          '<div><div class="nav-label" style="margin-bottom:8px">Donate</div><nav class="nav" aria-label="Mirror Feed"><a href="../mirror/index.html" data-mirror>' + FL.icon('doc') + '<span>Mirror Feed</span></a></nav></div>' +
+          '<div><div class="nav-label" style="margin-bottom:8px">Donate</div><nav class="nav" aria-label="Mirror Feed"><a href="' + PARTICIPANT_URL + '" target="_blank" rel="noopener">' + FL.icon('doc') + '<span>Mirror Feed</span></a></nav></div>' +
           '<div><div class="nav-label" style="margin-bottom:8px">Research</div><nav class="nav" aria-label="Research"><a href="' + RESEARCH_URL + '" target="_blank" rel="noopener" title="Opens in a new tab. The study server must be running.">' + FL.icon('table') + '<span>Researcher dashboard</span></a></nav></div>' +
           '<div class="side-foot">' +
             '<span class="status on" id="status"><span class="dot"></span><span id="status-text">Tracking on</span></span>' +
@@ -212,7 +214,7 @@
                 '<button data-action="range" data-value="30d">30 days</button>' +
               '</div>' +
               '<button class="icon-btn" id="live-btn" data-action="live" aria-pressed="false"><span class="live-dot"></span>Live demo</button>' +
-              '<a class="icon-btn" href="../mirror/index.html" data-mirror>Open Mirror Feed</a>' +
+              '<a class="icon-btn" href="' + PARTICIPANT_URL + '" target="_blank" rel="noopener">Open Mirror Feed</a>' +
               '<div class="menu-wrap"><button class="icon-btn" id="export-btn" data-action="export-menu" aria-haspopup="menu" aria-expanded="false">' + FL.icon('download') + 'Export</button>' +
                 '<div class="menu" id="export-menu" role="menu" hidden>' +
                   '<button role="menuitem" data-action="export-pdf">' + FL.icon('doc') + '<span><b>PDF report</b><small>Printable summary with charts</small></span></button>' +
