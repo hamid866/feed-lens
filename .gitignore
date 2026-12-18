@@ -1,0 +1,25 @@
+# system and Python
+.venv/
+venv/
+.DS_Store
+__pycache__/
+*.pyc
+# private: study data, keys, documents, meeting notes
+server/data/
+docs/
+notes/meeting*.md
+backups/
+android/keystore.pass
+android/*.keystore
+# large or built files
+*.apk
+*.idsig
+*.zip
+*.onnx
+*.npz
+*.npy
+*.pt
+android/build/
+detector/data/
+video_test/videos/
+video_test/venv/
