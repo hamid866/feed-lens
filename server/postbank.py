@@ -204,7 +204,8 @@ class PostBank:
         post = {'tricks': tricks, 'handle': clean_handle(data.get('handle')), 'caption': clean_text(data.get('caption'), 500),
                 'headline': clean_text(data.get('headline'), 120), 'topic': topic, 'kind': kind, 'collection': collection,
                 'likes': likes, 'comments': cleaned, 'image': image, 'ai_made': bool(data.get('ai_made')),
-                'link': link, 'link_text': link_text}
+                'link': link, 'link_text': link_text,
+                'written_by': clean_text(data.get('written_by'), 60)}
         if not post['caption'] and not image and not post['headline']:
             raise Invalid('Add a caption, a picture or a headline.')
         pid = str(data.get('id') or '')
