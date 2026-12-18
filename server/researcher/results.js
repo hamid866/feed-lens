@@ -25,6 +25,8 @@
     ['Change in the unrelated statements', (g) => signed(g.fillers)],
     ['Noticed a campaign ("yes")', (g) => show(g.noticed_yes, '%')],
     ['Discomfort (1 to 5, average)', (g) => show(g.discomfort)],
+    ['People who tapped a link', (g) => show(g.link_people)],
+    ['Link taps (all people)', (g) => show(g.link_taps)],
     ['Donated data', (g) => show(g.donated)],
   ];
 

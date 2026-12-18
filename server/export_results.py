@@ -14,6 +14,12 @@ DATA = Path(os.environ.get('MIRROR_DATA', Path(__file__).resolve().parent / 'dat
 IDS = ['t1', 'f1', 'f2', 'f3', 's']
 
 
+def taps(event):
+    """Taps on a post's link. Sessions from before links existed have none."""
+    value = event.get('link_taps')
+    return value if isinstance(value, int) else 0
+
+
 def row_of(code, grp, raw):
     r = json.loads(raw)
     ev = r.get('feed_events', [])
@@ -27,6 +33,7 @@ def row_of(code, grp, raw):
            'posts_seen': len(seen), 'campaign_posts_seen': len(camp_seen),
            'campaign_posts_liked': sum(1 for e in camp_seen if e['liked']),
            'normal_posts_seen': len(seen) - len(camp_seen),
+           'link_taps': sum(taps(e) for e in ev),
            'campaign_dwell_ms_mean': round(sum(e['dwell_ms'] for e in camp_seen) / len(camp_seen)) if camp_seen else '',
            'normal_dwell_ms_mean': round(sum(e['dwell_ms'] for e in seen if not e['campaign']) / max(1, len(seen) - len(camp_seen))) if len(seen) > len(camp_seen) else ''}
     for which in ('before', 'after'):

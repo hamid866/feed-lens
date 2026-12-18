@@ -66,7 +66,7 @@ def validate(data, posts):
             used.add(post)
             items.append({'post': post, 'position': position, 'label': item.get('label', '')})
         cleaned.append({'name': gname, 'items': sorted(items, key=lambda i: i['position'])})
-    return {'name': name, 'feed_length': length, 'mode': mode, 'groups': cleaned}
+    return {'name': name, 'feed_length': length, 'mode': mode, 'timer': data.get('timer') is not False, 'groups': cleaned}
 
 
 class Studies:
@@ -194,7 +194,7 @@ class Studies:
         wanted = {i['post'] for i in items}
         posts = [{k: v for k, v in p.items() if k not in ('created', 'updated')} for p in self.bank.list()
                  if p['collection'] == 'everyday' or p['id'] in wanted]
-        return {'study': {'id': study['id'], 'feed_length': study['feed_length'], 'mode': study['mode'], 'items': items}, 'posts': posts, 'labels': LABELS}
+        return {'study': {'id': study['id'], 'feed_length': study['feed_length'], 'mode': study['mode'], 'timer': study.get('timer', True), 'items': items}, 'posts': posts, 'labels': LABELS}
 
     def post_locked(self, post_id, collections):
         """While a study is published, the posts it can show must not change."""

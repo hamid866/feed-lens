@@ -102,3 +102,5 @@ dialog.picker::backdrop { background: rgba(8, 12, 18, 0.55); }
 .results-body .table-host { overflow-x: auto; }
 
 .key-screen .remember { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
+
+label.timer-switch { display: flex; flex-direction: row; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }

@@ -9,6 +9,7 @@ import os
 import re
 import secrets
 import time
+from urllib.parse import urlsplit
 
 TOPICS = ['fitness', 'food', 'travel', 'music', 'football', 'gaming', 'memes', 'tech', 'fashion', 'art', 'pets', 'news']
 KINDS = ['photo', 'video']
@@ -83,6 +84,25 @@ def clean_handle(value):
     if not HANDLE_RE.match(handle):
         raise Invalid('Account names use 2 to 30 small letters, numbers, dots or underscores.')
     return handle
+
+
+def clean_link(value):
+    """A web address a post can lead to (a channel, a page). Only http and https; "t.me/name" gets https:// added."""
+    link = clean_text(value, 300)
+    if not link:
+        return ''
+    if '://' not in link:
+        if ':' in link.split('/')[0]:
+            raise Invalid('A link must be a web address, for example https://t.me/yourchannel')
+        link = 'https://' + link
+    try:
+        parts = urlsplit(link)
+        host = parts.hostname or ''
+    except ValueError:
+        parts, host = None, ''
+    if not parts or parts.scheme not in ('http', 'https') or '.' not in host or parts.username or re.search(r'\s', link):
+        raise Invalid('A link must be a web address, for example https://t.me/yourchannel')
+    return link
 
 
 class PostBank:
@@ -175,13 +195,16 @@ class PostBank:
         image = str(data.get('image') or '')
         if image and not (ID_RE.match(image) and (self.media / (image + '.jpg')).is_file()):
             raise Invalid('The picture was not found. Please add it again.')
+        link = clean_link(data.get('link'))
+        link_text = clean_text(data.get('link_text'), 40) if link else ''
         tricks = data.get('tricks') or []
         if not isinstance(tricks, list) or len(tricks) > 6:
             raise Invalid('At most 6 tricks per post.')
         tricks = [t for t in (clean_text(x, 60) for x in tricks) if t]
         post = {'tricks': tricks, 'handle': clean_handle(data.get('handle')), 'caption': clean_text(data.get('caption'), 500),
                 'headline': clean_text(data.get('headline'), 120), 'topic': topic, 'kind': kind, 'collection': collection,
-                'likes': likes, 'comments': cleaned, 'image': image, 'ai_made': bool(data.get('ai_made'))}
+                'likes': likes, 'comments': cleaned, 'image': image, 'ai_made': bool(data.get('ai_made')),
+                'link': link, 'link_text': link_text}
         if not post['caption'] and not image and not post['headline']:
             raise Invalid('Add a caption, a picture or a headline.')
         pid = str(data.get('id') or '')

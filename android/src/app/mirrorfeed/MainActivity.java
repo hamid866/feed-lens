@@ -35,7 +35,7 @@ import java.util.Map;
  *  - offline demo: the pages inside this package (assets/mirror) are shown, nothing is sent anywhere;
  *  - study server: the pages of ONE server are shown. For testing the address is typed at the start;
  *    a study build carries it in assets/server.txt.
- * Every other address is blocked. Links such as mailto: open in the matching app.
+ * No other website is shown inside the app. A link the person taps opens in the phone's browser or app.
  */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.mirror";
@@ -86,9 +86,11 @@ public class MainActivity extends Activity {
                 Uri uri = request.getUrl();
                 if ("https".equals(uri.getScheme()) && HOST.equals(uri.getHost())) return false;
                 if (server != null && sameOrigin(uri, server)) return false;
-                if ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) return true;   // no other websites
+                boolean web = "http".equals(uri.getScheme()) || "https".equals(uri.getScheme());
+                // another website is never shown inside the app; a link the person taps opens outside it
+                if (web && !(request.hasGesture() && request.isForMainFrame())) return true;
                 try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));   // mailto: and the like
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));   // links in posts, mailto: and the like
                 } catch (Exception ignored) { }
                 return true;
             }

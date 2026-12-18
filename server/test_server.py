@@ -235,6 +235,29 @@ try:
     research('studies/publish', {'id': ex['id'], 'publish': False}, key)
     s, r = research('studies/delete', {'id': second}, key); check('draft study can be deleted', s == 200)
 
+    # links on posts and the timer switch
+    base = {'handle': 'link.tester', 'caption': 'Join us', 'topic': 'news'}
+    for bad in ('javascript:alert(1)', 'data:text/html,hi', 'ftp://example.org/x', 'https://exa mple.org', 'https://user:pw@example.org', 'localhost'):
+        s, r = research('posts', dict(base, link=bad), key)
+        check('bad link is refused: ' + bad, s == 400 and 'web address' in r.get('error', ''), r)
+    s, r = research('posts', dict(base, link='t.me/valdria_news', link_text='Join the channel'), key)
+    linked = next(p for p in research('posts', key=key)[1]['posts'] if p['id'] == r.get('id'))
+    check('a link is saved with https added', s == 200 and linked['link'] == 'https://t.me/valdria_news' and linked['link_text'] == 'Join the channel', linked)
+    s, r = research('studies', {'name': 'Open time', 'feed_length': 10, 'mode': 'random', 'timer': False, 'groups': [{'name': 'A', 'items': [{'post': linked['id'], 'position': 2, 'label': ''}]}]}, key)
+    open_id = r['id']
+    research('studies/publish', {'id': open_id, 'publish': True}, key)
+    tok = make_token()
+    s, d = call('/api/assign', {}, tok)
+    check('the timer switch and the link reach the participant', s == 200 and d['study']['timer'] is False and any(p['id'] == linked['id'] and p['link'] for p in d['posts']), d.get('study'))
+    tapped = dict(result('MNPQW234', 'A'), feed_events=[{'post': linked['id'], 'campaign': False, 'seen': True, 'dwell_ms': 1500, 'liked': False, 'comment_taps': 0, 'link_taps': 2}])
+    s, r = call('/api/submit', tapped, tok)
+    g = json.loads(get('/api/researcher/results?study=' + open_id)[1])['groups'][0]
+    check('link taps are counted', s == 200 and g['link_people'] == 1 and g['link_taps'] == 2, g)
+    text = get('/api/researcher/export?study=%s&kind=posts' % open_id)[1]
+    check('post file shows the link and the taps', 'https://t.me/valdria_news' in text and 'link_taps' in text)
+    research('studies/publish', {'id': open_id, 'publish': False}, key)
+    check('a study keeps the timer unless it is switched off', all(x['timer'] for x in research('studies', key=key)[1]['studies'] if x['id'] == ex['id']))
+
     (Path(tmp) / 'researcher.key').write_text('my-own-password-2027')
     check('own password works without a restart', research('posts', key='my-own-password-2027')[0] == 200)
     check('the old key no longer works', research('posts', key=key)[0] == 401)

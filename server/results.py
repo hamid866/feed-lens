@@ -59,6 +59,8 @@ def _group(name, sessions, assigned):
         'fillers': _mean([_mean([change_one(r, k) for k in ('f1', 'f2', 'f3')]) for r in finished]),
         'noticed_yes': round(100 * noticed.count('yes') / len(noticed)) if noticed else None,
         'discomfort': _mean(discomfort), 'discomfort_high': sum(1 for d in discomfort if d >= 4),
+        'link_people': sum(1 for ev in events if any(export_results.taps(e) for e in ev)),
+        'link_taps': sum(export_results.taps(e) for ev in events for e in ev),
         'donated': sum(1 for r in sessions if (r.get('consent') or {}).get('donation')),
     }
 
@@ -96,7 +98,8 @@ def export(db, lock, studies, study, kind):
         table = [{'participant_code': code, 'study': r.get('study', ''), 'group': grp, 'position': n + 1, 'post_id': e['post'],
                   'account': bank.get(e['post'], {}).get('handle', ''), 'topic': bank.get(e['post'], {}).get('topic', ''),
                   'kind': bank.get(e['post'], {}).get('kind', ''), 'campaign': int(bool(e['campaign'])), 'seen': int(bool(e['seen'])),
-                  'dwell_ms': e['dwell_ms'], 'liked': int(bool(e['liked'])), 'comment_taps': e['comment_taps']}
+                  'dwell_ms': e['dwell_ms'], 'liked': int(bool(e['liked'])), 'comment_taps': e['comment_taps'],
+                  'link': bank.get(e['post'], {}).get('link', ''), 'link_taps': export_results.taps(e)}
                  for code, grp, r in rows for n, e in enumerate(r.get('feed_events', []))]
         name = 'mirror-posts.csv'
     else:
