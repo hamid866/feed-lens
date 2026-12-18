@@ -26,7 +26,8 @@
   function draw(main) {
     const el = R.el;
     const posts = new Map(R.posts().map((p) => [p.id, p]));
-    const locked = !!(current && current.published);
+    const locked = !!(current && (current.published || current.participants));
+    const live = !!(current && current.published);
     const error = el('p', { class: 'error', role: 'alert' }, message);
     message = '';
     const state = el('span', { class: 'count' });
@@ -117,14 +118,22 @@
 
     // ----- Save and publish -----
     const actions = el('div', { class: 'status-row' },
-      el('span', { class: locked ? 'badge-live' : 'badge-draft' }, locked ? 'Published' : 'Draft'),
+      el('span', { class: live ? 'badge-live' : 'badge-draft' }, live ? 'Published' : locked ? 'Closed' : 'Draft'),
+      current.participants ? el('span', { class: 'count' }, current.participants + ' people assigned. The design can no longer change.') : null,
       locked ? null : el('button', { class: 'btn', type: 'button', onclick: guard(save) }, 'Save'),
-      el('button', { class: locked ? 'btn-ghost' : 'btn', type: 'button', onclick: guard(async () => {
+      el('button', { class: live ? 'btn-ghost' : 'btn', type: 'button', onclick: guard(async () => {
         if (!locked) await save();
-        await R.api('studies/publish', { id: currentId, publish: !locked });
+        await R.api('studies/publish', { id: currentId, publish: !live });
         await load(currentId);
         redraw();
-      }) }, locked ? 'Unpublish to edit' : 'Save and publish'),
+      }) }, live ? (current.participants ? 'Stop (unpublish)' : 'Unpublish to edit') : locked ? 'Publish again' : 'Save and publish'),
+      currentId ? el('button', { class: 'btn-ghost', type: 'button', onclick: () => {
+        if (dirty && !window.confirm('Copy the study with your unsaved changes?')) return;
+        current = { name: (current.name + ' (copy)').slice(0, 80), feed_length: current.feed_length, mode: current.mode, groups: copy(current.groups) };
+        currentId = '';
+        dirty = true;
+        redraw();
+      } }, 'Copy study') : null,
       !locked && currentId ? el('button', { class: 'btn-ghost', type: 'button', onclick: guard(async () => {
         if (!window.confirm('Delete the study "' + current.name + '"? The posts stay in the bank.')) return;
         await R.api('studies/delete', { id: currentId });
@@ -138,8 +147,8 @@
     const order = el('ol', { class: 'order' });
     const which = el('select', { 'aria-label': 'Group to check' }, current.groups.map((x, i) => el('option', { value: i }, x.name)));
     const showOrder = guard(async () => {
-      const result = await R.api('studies/preview', { study: current, group: Number(which.value), interests: interests, seed: 'check' });
-      order.replaceChildren(...result.feed.map((row, i) => {
+      const design = { feed_length: current.feed_length, mode: current.mode, items: current.groups[Number(which.value)].items };
+      order.replaceChildren(...window.FeedBuild.build(design, R.posts(), interests, 0.5, 'check').map((row, i) => {
         const post = posts.get(row.id) || { handle: '?', caption: '', topic: '' };
         return el('li', { class: row.injected ? 'injected' : '' }, el('span', { class: 'n' }, String(i + 1)),
           el('span', { class: 't' }, post.handle + ' · ' + post.caption),
@@ -158,7 +167,15 @@
       el('div', { class: 'status-row', style: 'margin-top:12px' }, which, el('button', { class: 'btn-ghost', type: 'button', onclick: showOrder }, 'Show feed')),
       order);
 
-    main.replaceChildren(head, settings, groups, groupBar, actions, error,
+    // What the January ethics application describes. Anything else needs a word with the supervisor first.
+    const beyond = [];
+    if (current.groups.length !== 2) beyond.push('it has ' + current.groups.length + ' groups instead of two');
+    if (Number(current.feed_length) !== 36) beyond.push('the feed has ' + current.feed_length + ' posts instead of 36');
+    if (current.mode !== 'interests') beyond.push('ordinary posts are not picked by topics');
+    if (current.groups.some((x) => x.items.some((i) => i.label))) beyond.push('it shows labels, which the application says are not shown');
+    const note = beyond.length ? el('p', { class: 'error' }, 'Different from your ethics application: ' + beyond.join('; ') + '. Fine for testing, not for real participants yet.') : null;
+
+    main.replaceChildren(head, settings, groups, groupBar, actions, error, note || '',
       el('p', { class: 'count' }, 'Use only invented content. Real participants take part only after the ethics approval.'), check);
     if (dirty) state.textContent = 'Not saved yet';
   }

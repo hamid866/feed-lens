@@ -27,7 +27,7 @@
     const prev = S.compute(prevList);
     const a = cur.ai;
     const r = cur.real;
-    const placeholder = !FL.store.isDemo && list.some((e) => e.labelSource === 'placeholder');
+    const unlabelled = cur.n - cur.judged;
     document.title = 'Feed Lens report ' + new Date(now).toISOString().slice(0, 10);
 
     const period = win.name.charAt(0).toUpperCase() + win.name.slice(1);
@@ -37,7 +37,7 @@
       '<div>' + (FL.store.isDemo ? 'Demo data' : 'Recorded on this device') + '</div></div></header>';
 
     if (FL.store.isDemo) html += '<div class="rep-note"><b>Demo data.</b> These are example videos, not real browsing.</div>';
-    if (placeholder) html += '<div class="rep-note"><b>Placeholder labels.</b> The detector is not connected yet, so the AI and normal labels are not real detections. Watch time and reactions are real.</div>';
+    if (!FL.store.isDemo && unlabelled) html += '<div class="rep-note"><b>' + unlabelled + ' of ' + cur.n + ' videos have no AI or normal label</b> (not sure, or not judged). They are left out of the AI comparisons.</div>';
 
     if (!cur.n) {
       html += '<section class="card"><div class="empty"><h3>No videos in this period</h3><p>Watch some videos with Feed Lens switched on, then create the report again.</p></div></section>';
@@ -50,8 +50,8 @@
 
     html +=
       '<div class="rep-tiles">' +
-        tile('video', '', 'Videos watched', fmt.num(cur.n), a.n + ' AI · ' + r.n + ' normal') +
-        tile('layers', 'ai', 'AI share of feed', fmt.pct(cur.share), prev.n >= 10 ? 'was ' + fmt.pct(prev.share) + ' ' + win.prevName : 'no earlier period') +
+        tile('video', '', 'Videos watched', fmt.num(cur.n), a.n + ' AI · ' + r.n + ' normal' + (unlabelled ? ' · ' + unlabelled + ' no label' : '')) +
+        tile('layers', 'ai', 'AI share of feed', fmt.pct(cur.share), prev.judged >= 10 ? 'was ' + fmt.pct(prev.share) + ' ' + win.prevName : 'no earlier period') +
         tile('timeline', 'ai', 'Avg. watch time, AI', fmt.sec(a.watch), 'vs ' + fmt.sec(r.watch) + ' on normal videos') +
         tile('skip', 'ai', 'Skipped under 3 s, AI', fmt.pct(a.skip), 'vs ' + fmt.pct(r.skip) + ' for normal videos') +
       '</div>' +
@@ -60,7 +60,7 @@
       card('rep-share', win.hourly ? 'AI share by hour' : 'AI share by day', 'Share of videos labelled likely AI') +
       card('rep-react', 'Reactions compared', 'Avg. watched is the average share of a video watched. Skipped early means leaving within 3 seconds.') +
       card('rep-bins', 'How long videos were watched', 'Share of videos by seconds watched.') +
-      card('rep-daily', win.hourly ? 'Videos per hour' : 'Videos per day', 'Normal and AI-labelled videos stacked together.') +
+      card('rep-daily', win.hourly ? 'Videos per hour' : 'Videos per day', 'Normal, AI-labelled and unlabelled videos stacked together.') +
       card('rep-heat', 'When videos were watched', 'Darker squares mean more videos.') +
       '<section class="card"><div class="card-head"><div><h3>Side by side</h3><p>Every measure for normal and AI-labelled videos.</p></div></div>' +
         '<table class="data"><thead><tr><th>Measure</th><th class="num">Normal</th><th class="num">AI</th><th class="num">Difference</th></tr></thead><tbody>' +
@@ -89,7 +89,7 @@
       .map((i) => '<li><span class="ico">' + FL.icon(i.icon) + '</span><span>' + i.html + '</span></li>').join('');
 
     const all = S.buckets(list, win).filter((x) => x.total > 0);
-    const b = all.filter((x) => x.total >= (win.hourly ? 2 : 6));
+    const b = all.filter((x) => x.judged >= (win.hourly ? 2 : 6));
     FL.charts.line($('#rep-share'), {
       series: [{ name: 'AI share', color: AI, points: b.map((x) => ({ y: x.share })) }],
       xLabels: b.map((x) => x.label), tips: b.map((x) => x.tip + ' · ' + x.total + ' videos'),
@@ -110,7 +110,8 @@
     const daily = S.buckets(list, win);
     FL.charts.columns($('#rep-daily'), {
       cats: daily.map((x) => x.label), tips: daily.map((x) => x.tip),
-      series: [{ name: 'Normal videos', color: REAL, values: daily.map((x) => x.real) }, { name: 'AI videos', color: AI, values: daily.map((x) => x.ai) }],
+      series: [{ name: 'Normal videos', color: REAL, values: daily.map((x) => x.real) }, { name: 'AI videos', color: AI, values: daily.map((x) => x.ai) }]
+        .concat(daily.some((x) => x.other) ? [{ name: 'No label', color: 'var(--axis)', values: daily.map((x) => x.other) }] : []),
       stacked: true, yFmt: (v) => String(v), valFmt: (v) => String(v), labelWidth: 56, height: 220, label: 'Videos watched over time',
     });
     FL.charts.heatmap($('#rep-heat'), { rows: S.DOW, cells: S.heat(list), label: 'Videos watched by weekday and hour' });

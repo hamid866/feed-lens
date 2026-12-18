@@ -509,3 +509,6 @@ tr.fresh td { animation: rowin 0.7s ease-out; }
 }
 
 a.icon-btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+.badge.unsure i { background: var(--text-muted); }
+.badge.unknown i { background: var(--axis); }

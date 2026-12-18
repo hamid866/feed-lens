@@ -1,12 +1,11 @@
-"""Studies: groups, injected posts and the recommender that builds each participant's feed.
+"""Studies: groups, injected posts, publishing, and which group each participant is put in.
 
 A study says how long the feed is, how the ordinary posts are chosen, and which posts each group gets at which
-position. Only one study can be published at a time. A published study cannot be changed, so that every
-participant of a study gets the same design.
+position. Only one study can be published at a time. A study that is published, or that people have already
+taken part in, cannot be changed, so that every participant of a study gets the same design.
+The feed itself is put together on the participant's own device (extension/mirror/feedbuild.js).
 """
 import json
-import math
-import random
 import secrets
 import time
 
@@ -70,50 +69,6 @@ def validate(data, posts):
     return {'name': name, 'feed_length': length, 'mode': mode, 'groups': cleaned}
 
 
-def build_feed(study, group_index, posts, interests, seed):
-    """The recommender. Returns a list of {'id', 'injected', 'label'} in the order the participant sees them.
-
-    1. Posts the group gets injected are set aside.
-    2. Ordinary posts come from the "everyday" collection only; campaign posts appear only when injected.
-    3. They are ranked by the study's mode, and the same topic never comes more than twice in a row if avoidable.
-    4. The injected posts are put at their positions.
-    The same seed gives the same feed again.
-    """
-    rng = random.Random(str(seed))
-    group = study['groups'][group_index]
-    injected = {i['position']: i for i in group['items']}
-    used = {i['post'] for i in group['items']}
-    pool = [(pid, p) for pid, p in sorted(posts.items()) if p['collection'] == 'everyday' and pid not in used]
-    rng.shuffle(pool)
-    interests = [t for t in interests if t in postbank.TOPICS]
-    if study['mode'] == 'popular':
-        pool.sort(key=lambda kv: -kv[1]['likes'])
-    elif study['mode'] == 'interests':
-        def score(kv):
-            topic = kv[1]['topic']
-            match = 1.0 - interests.index(topic) / (len(interests) + 1) if topic in interests else 0.0
-            return -(3 * match + 0.1 * math.log10(kv[1]['likes'] + 1) + rng.random())
-        pool.sort(key=score)
-
-    want = min(study['feed_length'] - len(injected), len(pool))
-    ordinary, rest, last = [], list(pool), []
-    while len(ordinary) < want:
-        # take the best post whose topic did not fill the last two places
-        pick = next((n for n, (_, p) in enumerate(rest) if not (len(last) == 2 and last[0] == last[1] == p['topic'])), 0)
-        pid, post = rest.pop(pick)
-        ordinary.append(pid)
-        last = (last + [post['topic']])[-2:]
-
-    feed, queue = [], list(ordinary)
-    for position in range(1, study['feed_length'] + 1):
-        if position in injected:
-            feed.append({'id': injected[position]['post'], 'injected': True, 'label': injected[position]['label']})
-        elif queue:
-            feed.append({'id': queue.pop(0), 'injected': False, 'label': ''})
-    # If the bank has too few ordinary posts, injected posts keep their order and simply move up.
-    return feed
-
-
 class Studies:
     def __init__(self, db, lock, bank):
         self.db = db
@@ -121,6 +76,8 @@ class Studies:
         self.bank = bank
         with lock:
             db.execute('CREATE TABLE IF NOT EXISTS studies (id TEXT PRIMARY KEY, created REAL, published INTEGER DEFAULT 0, json TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS study_alloc (n INTEGER PRIMARY KEY AUTOINCREMENT, study TEXT, token_hash TEXT UNIQUE, grp TEXT)')
+            db.execute('CREATE TABLE IF NOT EXISTS study_blocks (study TEXT, block INTEGER, seq TEXT, PRIMARY KEY (study, block))')
             seeded = db.execute("SELECT 1 FROM bank_info WHERE key='study_seeded'").fetchone()
         if not seeded:
             self._seed()
@@ -140,7 +97,8 @@ class Studies:
     def list(self):
         with self.lock:
             rows = self.db.execute('SELECT id, created, published, json FROM studies ORDER BY created').fetchall()
-        return [dict(json.loads(raw), id=sid, published=bool(pub), created=created) for sid, created, pub, raw in rows]
+            counts = dict(self.db.execute('SELECT study, COUNT(*) FROM study_alloc GROUP BY study').fetchall())
+        return [dict(json.loads(raw), id=sid, published=bool(pub), created=created, participants=counts.get(sid, 0)) for sid, created, pub, raw in rows]
 
     def get(self, sid):
         return next((s for s in self.list() if s['id'] == str(sid)), None)
@@ -151,6 +109,8 @@ class Studies:
             raise postbank.Invalid('This study no longer exists.')
         if study['published']:
             raise postbank.Invalid('This study is published. Unpublish it before changing it.')
+        if study['participants']:
+            raise postbank.Invalid('People have already taken part in this study, so it stays as it is. Make a new study instead.')
         return study
 
     def save(self, data):
@@ -187,9 +147,59 @@ class Studies:
         """Names of the studies that inject this post (such a post must not be deleted)."""
         return [s['name'] for s in self.list() if any(i['post'] == post_id for g in s['groups'] for i in g['items'])]
 
-    def preview(self, data, group_index, interests, seed):
-        posts = self.posts()
-        study = validate(data, posts)
-        if not isinstance(group_index, int) or not 0 <= group_index < len(study['groups']):
-            raise postbank.Invalid('Unknown group.')
-        return build_feed(study, group_index, posts, interests if isinstance(interests, list) else [], seed)
+    # ---------- Participants ----------
+    def published(self):
+        return next((s for s in self.list() if s['published']), None)
+
+    def assign(self, token_hash):
+        """Puts a participant into a group: (study, group name), or None if no study is published.
+        Groups are drawn in balanced blocks (two places per group in random order; with two groups: blocks of four).
+        The same token always gets the same answer."""
+        with self.lock:
+            row = self.db.execute('SELECT study, grp FROM study_alloc WHERE token_hash=?', (token_hash,)).fetchone()
+        if row:
+            study = self.get(row[0])
+            return (study, row[1]) if study else None
+        study = self.published()
+        if not study:
+            return None
+        names = [g['name'] for g in study['groups']]
+        with self.lock:
+            self.db.execute('BEGIN IMMEDIATE')
+            try:
+                row = self.db.execute('SELECT grp FROM study_alloc WHERE token_hash=?', (token_hash,)).fetchone()
+                if row:
+                    self.db.execute('COMMIT')
+                    return (study, row[0])
+                n = self.db.execute('SELECT COUNT(*) FROM study_alloc WHERE study=?', (study['id'],)).fetchone()[0]
+                block, place = divmod(n, 2 * len(names))
+                seq = self.db.execute('SELECT seq FROM study_blocks WHERE study=? AND block=?', (study['id'], block)).fetchone()
+                if seq:
+                    order = json.loads(seq[0])
+                else:
+                    order = list(range(len(names))) * 2
+                    secrets.SystemRandom().shuffle(order)
+                    self.db.execute('INSERT INTO study_blocks(study, block, seq) VALUES(?,?,?)', (study['id'], block, json.dumps(order)))
+                group = names[order[place]]
+                self.db.execute('INSERT INTO study_alloc(study, token_hash, grp) VALUES(?,?,?)', (study['id'], token_hash, group))
+                self.db.execute('COMMIT')
+            except Exception:
+                self.db.execute('ROLLBACK')
+                raise
+        return (study, group)
+
+    def design(self, study, group_name):
+        """What the participant's device needs to build the feed: only their own group's injected posts."""
+        items = next(g['items'] for g in study['groups'] if g['name'] == group_name)
+        wanted = {i['post'] for i in items}
+        posts = [{k: v for k, v in p.items() if k not in ('created', 'updated')} for p in self.bank.list()
+                 if p['collection'] == 'everyday' or p['id'] in wanted]
+        return {'study': {'id': study['id'], 'feed_length': study['feed_length'], 'mode': study['mode'], 'items': items}, 'posts': posts, 'labels': LABELS}
+
+    def post_locked(self, post_id, collections):
+        """While a study is published, the posts it can show must not change."""
+        study = self.published()
+        if not study:
+            return False
+        return 'everyday' in collections or any(i['post'] == post_id for g in study['groups'] for i in g['items'])
+

@@ -5,8 +5,8 @@
    FLDetector.init(baseUrl)           loads the model once (baseUrl = folder of this file, ends with "/")
    FLDetector.classify(frames)        frames = array of ImageBitmap / canvas / video / ImageData (4 to 8 are enough)
                                       -> { label: 'ai' | 'real' | 'unsure', score, frames }
-   The score is the mean AI probability over the frames. About 78% of videos were labelled right in a quick test
-   (97 videos), so the result is shown as an estimate. A score close to 0.5 gives 'unsure'. */
+   The score is the mean AI probability over the frames. Trained with Shofo and GenBuster-Bench videos (detector/genbuster_trial.py). About 72% right on the
+   Shofo test and 86% on a GenBuster test (4 Dec 2026); not measured on Instagram, so the result is an estimate. A score close to 0.5 gives 'unsure'. */
 (function (root) {
   var session = null, head = null, canvas = null, ctx = null, loading = null;
   var SIZE = 224;

@@ -5,6 +5,8 @@
   const fmt = FL.fmt;
   const $ = (sel, root) => (root || document).querySelector(sel);
   const REAL = 'var(--real)';
+  // The researcher page of the study server. Change this address when the server moves from this Mac.
+  const RESEARCH_URL = 'http://localhost:8080/researcher/';
   const AI = 'var(--ai)';
 
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -193,6 +195,7 @@
             NAV.map((n) => '<a href="#/' + n[0] + '" data-nav="' + n[0] + '">' + FL.icon(n[2]) + '<span>' + n[1] + '</span></a>').join('') +
           '</nav></div>' +
           '<div><div class="nav-label" style="margin-bottom:8px">Donate</div><nav class="nav" aria-label="Mirror Feed"><a href="../mirror/index.html" data-mirror>' + FL.icon('doc') + '<span>Mirror Feed</span></a></nav></div>' +
+          '<div><div class="nav-label" style="margin-bottom:8px">Research</div><nav class="nav" aria-label="Research"><a href="' + RESEARCH_URL + '" target="_blank" rel="noopener" title="Opens in a new tab. The study server must be running.">' + FL.icon('table') + '<span>Researcher dashboard</span></a></nav></div>' +
           '<div class="side-foot">' +
             '<span class="status on" id="status"><span class="dot"></span><span id="status-text">Tracking on</span></span>' +
             '<div class="user-card"><span class="avatar" id="avatar" data-initial=""></span><div class="user-meta"><span class="user-name" id="user-name"></span><span class="user-line" id="user-line"></span></div></div>' +
@@ -214,13 +217,15 @@
                 '<div class="menu" id="export-menu" role="menu" hidden>' +
                   '<button role="menuitem" data-action="export-pdf">' + FL.icon('doc') + '<span><b>PDF report</b><small>Printable summary with charts</small></span></button>' +
                   '<button role="menuitem" data-action="export-xlsx">' + FL.icon('table') + '<span><b>Excel file</b><small>Summary, every video, by day</small></span></button>' +
+                  '<button role="menuitem" data-action="export-json">' + FL.icon('doc') + '<span><b>JSON file</b><small>The same tables, for Python or R</small></span></button>' +
+                  '<button role="menuitem" data-action="export-html">' + FL.icon('doc') + '<span><b>HTML file</b><small>The same tables, opens in any browser</small></span></button>' +
                   '<button role="menuitem" data-action="export-mirror">' + FL.icon('doc') + '<span><b>Mirror Feed file</b><small>Summary numbers only, to donate</small></span></button>' +
                 '</div></div>' +
               '<button class="icon-btn" id="theme-btn" data-action="theme"></button>' +
             '</div>' +
           '</div>' +
           '<div class="demo-banner" id="demo-banner">' + FL.icon('info') + '<span>This is <b>demo data</b>. The real extension will show your own browsing.</span></div>' +
-          '<div class="demo-banner" id="label-banner" hidden>' + FL.icon('info') + '<span><b>Labels are placeholders for now.</b> The on-device detector is switched off (Privacy), so "AI" and "normal" are not real detections. Watch time and reactions are real.</span></div>' +
+          '<div class="demo-banner" id="label-banner" hidden></div>' +
           '<div id="view"></div>' +
         '</main>' +
       '</div>';
@@ -249,7 +254,28 @@
     $('#user-line', root).textContent = state.session ? state.session.email : '';
     $('#avatar', root).setAttribute('data-initial', name.charAt(0));
     $('#demo-banner', root).hidden = !FL.store.isDemo;
-    $('#label-banner', root).hidden = FL.store.isDemo || !FL.store.events.some((e) => e.labelSource === 'placeholder');
+    labelBanner($('#label-banner', root));
+  }
+
+  // Says plainly why videos have no AI label: detector off, detector failing, or older videos.
+  function labelBanner(el) {
+    if (FL.store.isDemo || !FL.detector) { el.hidden = true; return; }
+    Promise.all([FL.detector.isOn(), FL.detector.lastResult()]).then(([on, last]) => {
+      const unlabelled = FL.store.events.some((e) => e.label === 'unknown');
+      let html = '';
+      if (!on) {
+        html = '<span><b>The AI detector is off, so videos get no AI label.</b> It looks at a few small pictures of each video on this device only. ' +
+          '<button class="btn" type="button" data-action="detector-on">Turn on the detector</button> Then refresh Instagram.</span>';
+      } else if (last && !last.ok) {
+        html = '<span><b>The detector is on, but its last check failed:</b> ' + esc(last.error || 'unknown reason') + '</span>';
+      } else if (!last) {
+        html = '<span><b>The detector is on and waiting.</b> Refresh Instagram and watch a few videos.</span>';
+      } else if (unlabelled) {
+        html = '<span><b>The detector is working.</b> Videos watched while it was off or failing stay without a label.</span>';
+      }
+      el.innerHTML = html ? FL.icon('info') + html : '';
+      el.hidden = !html;
+    });
   }
 
   // =====================================================================
@@ -259,14 +285,14 @@
     if (!c.cur.n) { host.innerHTML = emptyView('No videos in this period', 'Watch some Instagram videos with Feed Lens switched on, or pick a longer period.', true); return; }
     const { cur, prev, win } = c;
     const share = cur.share;
-    const level = share < 0.15 ? 'Light' : share < 0.30 ? 'Moderate' : 'Heavy';
+    const level = share == null ? '0%' : share < 0.15 ? 'Light' : share < 0.30 ? 'Moderate' : 'Heavy';
     const ds = S.dailySeries(c.list, win);
     const awards = S.awards(FL.store.events, win.now);
     const streak = S.streak(FL.store.events, win.now);
     const allGuess = S.compute(FL.store.events).guess;
 
     let heroDelta = '<span class="pill">No earlier period to compare</span>';
-    if (prev.n >= 10) {
+    if (share != null && prev.judged >= 10) {
       const d = Math.round((share - prev.share) * 100);
       heroDelta = '<span class="pill">' + FL.icon(d > 0 ? 'up' : d < 0 ? 'down' : 'flat') + Math.abs(d) + ' points ' + (d > 0 ? 'more' : d < 0 ? 'less' : 'unchanged') + ' than ' + win.prevName + '</span>';
     }
@@ -275,29 +301,32 @@
 
     // A share needs enough videos behind it, so very small buckets (like today so far) are left off the line.
     const all = S.buckets(c.list, win).filter((x) => x.total > 0);
-    const b = all.filter((x) => x.total >= (win.hourly ? 2 : 6));
+    const b = all.filter((x) => x.judged >= (win.hourly ? 2 : 6));
     const goal = Math.min(1, allGuess.n / 25);
 
     host.innerHTML =
       '<div class="stack">' +
       '<section class="card hero-card"><div class="hero-rings">' + FL.rings('var(--real)', 'var(--ai)', 0.30) + '</div>' +
         '<div><div class="hero-eyebrow">' + FL.icon('layers') + 'AI share of your feed · ' + win.name + '</div>' +
-        '<div class="hero-figure">' + count(Math.round(share * 100), { suffix: '%' }) + '</div>' + heroDelta +
+        '<div class="hero-figure">' + (share == null ? '0%<span style="font-size:18px;display:block;letter-spacing:0">' + (cur.unsure ? 'No clear result yet' : 'No videos checked by the detector yet') + '</span>' : count(Math.round(share * 100), { suffix: '%' })) + '</div>' + heroDelta +
         '<p class="hero-text">You watched <b>' + fmt.num(cur.n) + '</b> videos. ' +
-        (!FL.store.isDemo && c.list.some((e) => e.labelSource === 'placeholder')
-          ? 'Labels are placeholders until you switch on the on-device detector (Privacy), so the AI share is not a real measurement yet.'
-          : 'An automatic detector labelled <b>' + fmt.num(cur.ai.n) + '</b> of them as likely AI. It can be wrong, so treat labels as estimates.') +
+        (cur.judged
+          ? 'The detector judged <b>' + fmt.num(cur.judged) + '</b> of them and labelled <b>' + fmt.num(cur.ai.n) + '</b> as likely AI. ' +
+            (cur.unsure ? 'Not sure: ' + fmt.num(cur.unsure) + '. ' : '') + (cur.unknown ? 'Not judged: ' + fmt.num(cur.unknown) + '. ' : '') + 'It can be wrong, so treat labels as estimates.'
+          : cur.unsure
+            ? 'The detector checked ' + fmt.num(cur.unsure) + ' of them but was not sure. Watch more videos for clear results.'
+            : 'None of them has an AI or normal label yet. Switch on the detector in <b>Privacy and data</b>.') +
         '</p></div>' +
         '<div class="hero-right"><div id="hero-gauge"></div><div id="hero-bar"></div></div></section>' +
       '<div class="grid-tiles">' +
         tile({ icon: 'video', tone: '', label: 'Videos watched', value: count(cur.n, { num: true }), sparkId: 'sp-videos',
-          delta: deltaPill(cur.n, okPrev ? prev.n : null, 'pct'), sub: cur.ai.n + ' AI · ' + cur.real.n + ' normal' }) +
-        tile({ icon: 'timeline', tone: 'ai', label: 'Avg. watch time, AI videos', value: count(cur.ai.watch, { dec: 1, suffix: 's' }), sparkId: 'sp-watch',
-          delta: deltaPill(cur.ai.watch, okPrevAi ? prev.ai.watch : null, 'pct'), sub: 'vs <b>' + fmt.sec(cur.real.watch) + '</b> on normal videos' }) +
-        tile({ icon: 'skip', tone: 'ai', label: 'Skipped in under 3 s, AI videos', value: count(cur.ai.skip == null ? null : cur.ai.skip * 100, { suffix: '%' }), sparkId: 'sp-skip',
-          delta: deltaPill(cur.ai.skip, okPrevAi ? prev.ai.skip : null, 'pts'), sub: 'vs <b>' + fmt.pct(cur.real.skip) + '</b> for normal videos' }) +
+          delta: deltaPill(cur.n, okPrev ? prev.n : null, 'pct'), sub: cur.ai.n + ' AI · ' + cur.real.n + ' normal' + (cur.n > cur.judged ? ' · ' + (cur.n - cur.judged) + ' no label' : '') }) +
+        tile({ icon: 'timeline', tone: 'ai', label: 'Avg. watch time, AI videos', value: cur.judged ? count(cur.ai.watch, { dec: 1, suffix: 's' }) : '0s', sparkId: 'sp-watch',
+          delta: deltaPill(cur.ai.watch, okPrevAi ? prev.ai.watch : null, 'pct'), sub: cur.judged ? 'vs <b>' + fmt.sec(cur.real.watch) + '</b> on normal videos' : 'No videos checked yet' }) +
+        tile({ icon: 'skip', tone: 'ai', label: 'Skipped in under 3 s, AI videos', value: cur.judged ? count(cur.ai.skip == null ? null : cur.ai.skip * 100, { suffix: '%' }) : '0%', sparkId: 'sp-skip',
+          delta: deltaPill(cur.ai.skip, okPrevAi ? prev.ai.skip : null, 'pts'), sub: cur.judged ? 'vs <b>' + fmt.pct(cur.real.skip) + '</b> for normal videos' : 'No videos checked yet' }) +
         tile({ icon: 'smile', tone: 'ai', label: 'Mood after AI videos',
-          value: cur.ai.moodN >= 3 ? count(cur.ai.mood, { dec: 1 }) + '<small> / 5</small>' : '–', sparkId: 'sp-mood',
+          value: cur.ai.moodN >= 3 ? count(cur.ai.mood, { dec: 1 }) + '<small> / 5</small>' : '<small>No answers yet</small>', sparkId: 'sp-mood',
           delta: cur.ai.moodN >= 3 && prev.ai.moodN >= 3 ? deltaPill(cur.ai.mood, prev.ai.mood, 'abs') : '<span class="pill">Needs more check-ins</span>',
           sub: cur.real.moodN >= 3 ? 'vs <b>' + fmt.one(cur.real.mood) + ' / 5</b> after normal videos' : 'Not enough check-ins yet' }) +
       '</div>' +
@@ -313,18 +342,19 @@
             '<div class="award ' + (a.done ? '' : 'locked') + '"><span class="medal">' + FL.icon(a.done ? a.icon : 'lock') + '</span><div><div class="award-name">' + a.name + '</div>' +
             '<div class="award-desc">' + (a.done ? a.desc : a.progress) + '</div></div></div>').join('') + '</div></section>' +
       '</div>' +
-      '<div class="grid-2">' +
+      (cur.judged ? '<div class="grid-2">' +
         chartCard('share', win.hourly ? 'AI share by hour' : 'AI share by day', 'Share of videos labelled likely AI') +
         chartCard('react', 'Reactions compared', 'Avg. watched is the average share of a video you watch. Skipped early means you left within 3 seconds.') +
-      '</div>' +
+      '</div>' : '') +
       chartCard('heat', 'When you watch', 'Darker squares mean more videos. Hover a square to see how many were labelled AI.') +
       '</div>';
 
-    FL.charts.gauge($('#hero-gauge'), { value: share / 0.6, display: level, sub: 'AI exposure', color: AI, maxLabel: '60%+', label: 'AI exposure: ' + level, animate: animate });
+    FL.charts.gauge($('#hero-gauge'), { value: (share || 0) / 0.6, display: level, sub: 'AI exposure', color: AI, maxLabel: '60%+', label: 'AI exposure: ' + level, animate: animate });
     FL.charts.proportion($('#hero-bar'), [
       { name: 'Normal', color: REAL, value: cur.real.n },
       { name: 'AI', color: AI, value: cur.ai.n },
-    ]);
+    ].concat(cur.unsure ? [{ name: 'Not sure', color: 'var(--text-muted)', value: cur.unsure }] : [],
+      cur.unknown ? [{ name: 'Not judged', color: 'var(--axis)', value: cur.unknown }] : []));
     $('#sp-videos').appendChild(FL.charts.spark(ds.videos, 'var(--text-2)'));
     $('#sp-watch').appendChild(FL.charts.spark(ds.aiWatch, AI));
     $('#sp-skip').appendChild(FL.charts.spark(ds.aiSkip, AI));
@@ -332,6 +362,7 @@
     requestAnimationFrame(() => { const g = $('#goal-fill'); if (g) g.style.width = goal * 100 + '%'; });
     $('#insights').innerHTML = S.insights(cur, prev, win, c.list).map((i) => '<li><span class="ico">' + FL.icon(i.icon) + '</span><span>' + i.html + '</span></li>').join('');
 
+    if (cur.judged) {
     FL.charts.line($('#share-chart'), {
       series: [{ name: 'AI share', color: AI, points: b.map((x) => ({ y: x.share })) }],
       xLabels: b.map((x) => x.label),
@@ -356,6 +387,7 @@
       yMax: 1, yFmt: (v) => fmt.pct(v), valFmt: (v) => fmt.pct(v, 1), labelWidth: 76, label: 'Reactions to normal and AI videos',
     });
     FL.charts.table($('#react-table'), ['Measure', 'Normal', 'AI'], react.map((r) => [r[0], fmt.pct(r[1], 1), fmt.pct(r[2], 1)]));
+    }
 
     FL.charts.heatmap($('#heat-chart'), { rows: S.DOW, cells: S.heat(c.list), label: 'Videos watched by weekday and hour' });
     const hot = [];
@@ -368,6 +400,7 @@
   // =====================================================================
   function compare(host, c) {
     if (!c.cur.n) { host.innerHTML = emptyView('No videos in this period', 'Pick a longer period to compare AI and normal videos.', true); return; }
+    if (!c.cur.judged) { host.innerHTML = emptyView('No labelled videos in this period', 'Pick a longer period to compare AI and normal videos.', false, 'None of these videos has an AI or normal label. Switch on the detector in Privacy and data, then watch some videos.'); return; }
     const a = c.cur.ai;
     const r = c.cur.real;
     const row = (name, rv, av, diff) => '<tr><td class="strong">' + name + '</td><td class="num">' + rv + '</td><td class="num">' + av + '</td><td class="num">' + diff + '</td></tr>';
@@ -401,7 +434,7 @@
       '</div>' +
       '<section class="card"><div class="card-head"><div><h3>Patterns, not proof</h3></div></div>' +
         '<p style="color:var(--text-2);font-size:14px;max-width:70ch">Differences here can come from many things: the topic of a video, the time of day, or how long the clip is. ' +
-        'Labels also come from an automatic detector that makes mistakes. Use these numbers to notice your habits, not to conclude that AI videos change how you feel.</p></section>' +
+        'Labels also come from an automatic detector that makes mistakes, and videos marked not sure or not judged are left out here. Use these numbers to notice your habits, not to conclude that AI videos change how you feel.</p></section>' +
       '</div>';
 
     FL.charts.columns($('#bins-chart'), {
@@ -446,12 +479,12 @@
 
     host.innerHTML =
       '<div class="stack">' +
-      chartCard('daily', c.win.hourly ? 'Videos per hour' : 'Videos per day', 'Normal and AI-labelled videos stacked together.') +
+      chartCard('daily', c.win.hourly ? 'Videos per hour' : 'Videos per day', 'Normal, AI-labelled and unlabelled videos stacked together.') +
       '<section class="card"><div class="card-head"><div><h3>Latest videos</h3><p>The most recent ' + recent.length + ' in this period' + (FL.store.isDemo ? '. Switch on Live demo to watch new ones arrive.' : '.') + '</p></div></div>' +
         '<div class="table-host"><table class="data"><thead><tr><th>When</th><th>Label</th><th class="num">Confidence</th><th>Watched</th><th>Reactions</th></tr></thead><tbody>' +
         recent.map((e) =>
           '<tr' + (e.fresh ? ' class="fresh"' : '') + '><td class="strong">' + when(e.ts) + '</td>' +
-          '<td><span class="badge ' + e.label + '"><i></i>' + (e.label === 'ai' ? 'Likely AI' : 'Likely real') + '</span></td>' +
+          '<td><span class="badge ' + e.label + '"><i></i>' + FL.labelName(e.label) + '</span></td>' +
           '<td class="num">' + fmt.pct(e.confidence) + '</td>' +
           '<td><span class="meter"><span style="width:' + Math.round(Math.min(1, e.watchSec / e.durationSec) * 100) + '%"></span></span>' + Math.min(e.watchSec, e.durationSec).toFixed(1) + 's of ' + e.durationSec + 's</td>' +
           '<td>' + reactions(e) + '</td></tr>').join('') +
@@ -464,10 +497,10 @@
       series: [
         { name: 'Normal videos', color: REAL, values: b.map((x) => x.real) },
         { name: 'AI videos', color: AI, values: b.map((x) => x.ai) },
-      ],
+      ].concat(b.some((x) => x.other) ? [{ name: 'No label', color: 'var(--axis)', values: b.map((x) => x.other) }] : []),
       stacked: true, yFmt: (v) => String(v), valFmt: (v) => String(v), labelWidth: 56, label: 'Videos watched over time',
     });
-    FL.charts.table($('#daily-table'), [c.win.hourly ? 'Hour' : 'Day', 'Normal', 'AI', 'Total'], b.map((x) => [x.label, x.real, x.ai, x.total]));
+    FL.charts.table($('#daily-table'), [c.win.hourly ? 'Hour' : 'Day', 'Normal', 'AI', 'No label', 'Total'], b.map((x) => [x.label, x.real, x.ai, x.other, x.total]));
   }
 
   // =====================================================================
@@ -477,7 +510,7 @@
     const g = c.cur.guess;
     if (!g.n) {
       host.innerHTML = emptyView('No check-ins in this period', 'Short questions appear after about one in eight videos. Pick a longer period or load demo data.', true,
-        'Check-in questions are not switched on yet. They will appear after some videos in the next version.');
+        'Check-in questions are off unless you switch them on in Privacy and data. They then appear after about one video in eight.');
       return;
     }
     const spotted = g.aiAsAi + g.aiAsReal ? g.aiAsAi / (g.aiAsAi + g.aiAsReal) : null;
@@ -487,8 +520,8 @@
       '<div class="stack">' +
       '<div class="grid-tiles">' +
         tile({ icon: 'checkins', tone: '', label: 'Check-ins answered', value: count(g.n, { num: true }), sub: 'in ' + c.win.name }) +
-        tile({ icon: 'smile', tone: 'ai', label: 'Mood after AI videos', value: c.cur.ai.moodN ? count(c.cur.ai.mood, { dec: 1 }) + '<small> / 5</small>' : '–', sub: c.cur.ai.moodN + ' answers, scale 1 to 5' }) +
-        tile({ icon: 'smile', tone: 'real', label: 'Mood after normal videos', value: c.cur.real.moodN ? count(c.cur.real.mood, { dec: 1 }) + '<small> / 5</small>' : '–', sub: c.cur.real.moodN + ' answers, scale 1 to 5' }) +
+        tile({ icon: 'smile', tone: 'ai', label: 'Mood after AI videos', value: c.cur.ai.moodN ? count(c.cur.ai.mood, { dec: 1 }) + '<small> / 5</small>' : '–', sub: c.cur.ai.moodN + (c.cur.ai.moodN === 1 ? ' answer' : ' answers') + ', scale 1 to 5' }) +
+        tile({ icon: 'smile', tone: 'real', label: 'Mood after normal videos', value: c.cur.real.moodN ? count(c.cur.real.mood, { dec: 1 }) + '<small> / 5</small>' : '–', sub: c.cur.real.moodN + (c.cur.real.moodN === 1 ? ' answer' : ' answers') + ', scale 1 to 5' }) +
         tile({ icon: 'target', tone: 'ai', label: 'AI videos you recognised', value: spotted == null ? '–' : count(spotted * 100, { suffix: '%' }), sub: 'of ' + (g.aiAsAi + g.aiAsReal) + ' labelled AI' }) +
       '</div>' +
       '<div class="grid-2">' +
@@ -530,15 +563,19 @@
       '<div class="stack" style="max-width:900px">' +
       '<div class="grid-2">' +
         '<section class="card"><div class="card-head"><div><h3>What Feed Lens stores</h3></div></div><ul class="list-plain">' +
-          yes('Videos you watch, and how long') + yes('Your reactions: likes, comments, saves, shares') + yes('Your check-in answers') + yes('The AI label for each video') +
+          yes('Videos you watch, and how long') + yes('Your reactions: likes, comments, saves, shares') + yes('Your check-in answers, if you switch the questions on') + yes('The AI label for each video') +
         '</ul></section>' +
         '<section class="card"><div class="card-head"><div><h3>What it never stores</h3></div></div><ul class="list-plain">' +
           no('Passwords, messages or private account details') + no('Video files') + no('Names of other accounts') + no('Anything on a server: pictures are looked at on this device and never sent') +
         '</ul></section>' +
       '</div>' +
       '<section class="card" id="detector-card">' +
-        '<div class="setting"><div><h4>Detect AI videos on this device (experimental)</h4><p>While you watch, Feed Lens looks at a few small pictures of the video inside this browser and estimates whether it is AI-made. The pictures are not saved and never leave this device. About 78% of videos were labelled right in a quick test, so labels are estimates. Off by default.</p></div>' +
+        '<div class="setting"><div><h4>Detect AI videos on this device (experimental)</h4><p>While you watch, Feed Lens looks at a few small pictures of the video inside this browser and estimates whether it is AI-made. The pictures are not saved and never leave this device. It was trained and tested on public research videos, not on Instagram, so labels are estimates and can be wrong. Off by default.</p></div>' +
           '<button class="switch" role="switch" id="det-switch" aria-label="Detect AI videos on this device" aria-checked="false" data-action="detector-toggle"' + (FL.detector && FL.detector.available() ? '' : ' disabled') + '></button></div>' +
+      '</section>' +
+      '<section class="card" id="checkin-card">' +
+        '<div class="setting"><div><h4>Check-in questions</h4><p>After about one video in eight, Instagram shows two short questions: how you feel (1 to 5) and whether you think the video was AI-made. You can always skip. The answers stay in this browser. Off by default.</p></div>' +
+          '<button class="switch" role="switch" id="ci-switch" aria-label="Check-in questions" aria-checked="false" data-action="checkins-toggle"' + (FL.checkins && FL.checkins.available() ? '' : ' disabled') + '></button></div>' +
       '</section>' +
       '<section class="card" id="examples-card">' +
         '<div class="setting"><div><h4>Collect examples to train the AI detector</h4><p id="ex-text">A small panel appears on Instagram. Tap <b>AI</b> or <b>Real</b> on the video you are watching and Feed Lens saves 8 small frames of it, on this device only. Off by default.</p></div>' +
@@ -568,6 +605,7 @@
   function fillExamples(host) {
     if (!FL.examples || !FL.examples.available()) return;
     FL.examples.isOn().then((on) => { const s = host.querySelector('#ex-switch'); if (s) s.setAttribute('aria-checked', String(on)); });
+    FL.checkins.isOn().then((on) => { const s = host.querySelector('#ci-switch'); if (s) s.setAttribute('aria-checked', String(on)); });
     FL.detector.isOn().then((on) => { const s = host.querySelector('#det-switch'); if (s) s.setAttribute('aria-checked', String(on)); });
     FL.examples.counts().then((c) => {
       const t = host.querySelector('#ex-counts');

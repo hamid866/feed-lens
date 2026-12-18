@@ -46,6 +46,27 @@ CAMPAIGN = [
 ]
 
 
+# What the debriefing explains for each campaign post (same order as CAMPAIGN).
+TRICKS = [['Loaded question', 'Emotional framing'], ['Fake grassroots account', 'Personal story'], ['False urgency', 'Repetition'],
+          ['Cherry-picked evidence', 'Coordinated accounts'], ['Appeal to hidden truth', 'Fake authority'], ['Fake statistic', 'Bandwagon'],
+          ['Humour as cover', 'Repetition'], ['Certainty without evidence', 'Repetition']]
+# More ordinary posts, so that the topics a person chooses can really change which posts they get.
+EXTRA = {
+    'fitness': ['First 5k without stopping.', 'Stretching after sitting all day.', 'Gym bag essentials, nothing fancy.', 'Rest day is a training day too.'],
+    'food': ['One pan, no mess.', 'Bread on the third try. Finally.', 'Market haul under ten euros.', 'The soup that fixes bad days.'],
+    'travel': ['Night train, window seat.', 'Old town at seven in the morning.', 'Packing for four days in one bag.', 'Got lost, found the best view.'],
+    'music': ['Learning the bass line by ear.', 'Rehearsal room chaos.', 'Old keyboard, new sound.', 'Three songs for the walk home.'],
+    'football': ['Sunday league heroics.', 'That save deserves a replay.', 'Free kick practice, 40 attempts.', 'New boots, same first touch.'],
+    'gaming': ['Boss defeated on attempt 23.', 'Cosy game for a rainy night.', 'Co-op went wrong immediately.', 'My map has no unexplored corners left.'],
+    'memes': ['Me at 2 a.m. planning a new life.', 'The group chat at exam time.', 'When the code works and nobody knows why.', 'Saying "one more episode".'],
+    'tech': ['Fixed an old laptop with one part.', 'Desk cables, before and after.', 'Home server on a tiny computer.', 'Keyboard shortcut I wish I knew earlier.'],
+    'fashion': ['Rain jacket that does not look sad.', 'Visible mending on old jeans.', 'One scarf, four ways.', 'Second-hand find of the month.'],
+    'art': ['Filled the last page of the sketchbook.', 'Linocut print, first pull.', 'Painting the view from my window.', 'Ten minutes of ink every day.'],
+    'pets': ['She claimed the clean laundry.', 'Training day: sit, mostly.', 'Two cats, one box.', 'Walk in the first frost.'],
+    'news': ['Weather this week in one picture.', 'What the new bus plan changes.', 'Library hours are getting longer.', 'How to read a poll properly.'],
+}
+
+
 class Invalid(ValueError):
     """A problem the researcher can fix. The message is shown on the page."""
 
@@ -76,6 +97,7 @@ class PostBank:
             seeded = db.execute("SELECT 1 FROM bank_info WHERE key='seeded'").fetchone()
         if not seeded:
             self._seed()
+        self._upgrade()
 
     def _seed(self):
         """Fills an empty bank once. Deleted posts stay deleted after a restart."""
@@ -93,6 +115,27 @@ class PostBank:
             self.save(post, created=start + n)
         with self.lock:
             self.db.execute("INSERT INTO bank_info(key, value) VALUES('seeded', '1')")
+
+    def _upgrade(self):
+        """Once: adds the debriefing tricks to the first campaign posts, and more ordinary posts."""
+        with self.lock:
+            if self.db.execute("SELECT 1 FROM bank_info WHERE key='v2'").fetchone():
+                return
+        tricks = {(handle, caption): TRICKS[i] for i, (_, handle, _, caption) in enumerate(CAMPAIGN)}
+        for post in self.list():
+            found = tricks.get((post['handle'], post['caption']))
+            if found and not post.get('tricks'):
+                pid = post['id']
+                stored = self.get(pid)
+                stored['tricks'] = found
+                with self.lock:
+                    self.db.execute('UPDATE posts SET json=? WHERE id=?', (json.dumps(stored, separators=(',', ':')), pid))
+        for t, topic in enumerate(TOPICS):
+            for i, caption in enumerate(EXTRA[topic]):
+                self.save({'handle': FIRST_NAMES[(t * 3 + i + 5) % len(FIRST_NAMES)] + '.' + EVERYDAY[topic][0], 'caption': caption, 'topic': topic,
+                           'kind': 'video' if i % 2 else 'photo', 'likes': 120 + (t * 613 + i * 1013) % 7000}, created=time.time() - 3600 + t * 4 + i)
+        with self.lock:
+            self.db.execute("INSERT INTO bank_info(key, value) VALUES('v2', '1')")
 
     def list(self):
         with self.lock:
@@ -132,7 +175,11 @@ class PostBank:
         image = str(data.get('image') or '')
         if image and not (ID_RE.match(image) and (self.media / (image + '.jpg')).is_file()):
             raise Invalid('The picture was not found. Please add it again.')
-        post = {'handle': clean_handle(data.get('handle')), 'caption': clean_text(data.get('caption'), 500),
+        tricks = data.get('tricks') or []
+        if not isinstance(tricks, list) or len(tricks) > 6:
+            raise Invalid('At most 6 tricks per post.')
+        tricks = [t for t in (clean_text(x, 60) for x in tricks) if t]
+        post = {'tricks': tricks, 'handle': clean_handle(data.get('handle')), 'caption': clean_text(data.get('caption'), 500),
                 'headline': clean_text(data.get('headline'), 120), 'topic': topic, 'kind': kind, 'collection': collection,
                 'likes': likes, 'comments': cleaned, 'image': image, 'ai_made': bool(data.get('ai_made'))}
         if not post['caption'] and not image and not post['headline']:

@@ -6,10 +6,10 @@
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   const R = (window.Research = window.Research || {});   // shared with study.js
-  const pageOf = () => ({ '#study': 'study', '#preview': 'preview' })[location.hash] || 'posts';
+  const pageOf = () => ({ '#study': 'study', '#preview': 'preview', '#results': 'results' })[location.hash] || 'posts';
   let page = pageOf();
   let key = '';
-  try { key = sessionStorage.getItem('mirror.researcher') || ''; } catch (e) { /* storage blocked */ }
+  try { key = sessionStorage.getItem('mirror.researcher') || localStorage.getItem('mirror.researcher') || ''; } catch (e) { /* storage blocked */ }
   let posts = [];
   let topics = [];
   const filter = { text: '', topic: '', collection: '' };
@@ -47,22 +47,26 @@
   // ---------- Key screen ----------
   function signOut(message) {
     key = '';
-    try { sessionStorage.removeItem('mirror.researcher'); } catch (e) { /* storage blocked */ }
+    try { sessionStorage.removeItem('mirror.researcher'); localStorage.removeItem('mirror.researcher'); } catch (e) { /* storage blocked */ }
     document.querySelectorAll('dialog').forEach((d) => d.remove());
     const input = el('input', { type: 'password', autocomplete: 'off', id: 'key', required: true });
     const error = el('p', { class: 'error', role: 'alert' }, message || '');
+    // Ticked already only on your own computer; on a server the researcher decides.
+    const remember = el('input', { type: 'checkbox' });
+    remember.checked = ['localhost', '127.0.0.1'].includes(location.hostname);
     const form = el('form', { class: 'card', onsubmit: async (e) => {
       e.preventDefault();
       key = input.value.trim();
       try {
         await load();
-        try { sessionStorage.setItem('mirror.researcher', key); } catch (err) { /* storage blocked */ }
+        try { (remember.checked ? localStorage : sessionStorage).setItem('mirror.researcher', key); } catch (err) { /* storage blocked */ }
         shell();
       } catch (err) { error.textContent = err.message; }
     } },
       el('h1', {}, 'Mirror Feed Research'),
-      el('p', {}, 'Enter the researcher key. The study server keeps it in its data folder, in the file researcher.key.'),
+      el('p', {}, 'Enter your researcher key or password.'),
       el('div', { class: 'field' }, el('label', { for: 'key' }, 'Researcher key'), input),
+      el('label', { class: 'remember' }, remember, 'Remember me on this computer'),
       error,
       el('button', { class: 'btn', type: 'submit' }, 'Open'));
     root.replaceChildren(el('div', { class: 'key-screen' }, form));
@@ -123,12 +127,12 @@
       el('aside', { class: 'side' },
         el('div', { class: 'brand' }, 'Mirror Feed Research'),
         el('div', {}, el('div', { class: 'nav-label' }, 'Researcher'), el('nav', { class: 'nav', 'aria-label': 'Main' },
-          link('posts', 'Posts'), link('study', 'Study'), link('preview', 'Preview'),
-          ['Results'].map((n) => el('span', { class: 'soon' }, n, el('small', {}, 'Next'))))),
+          link('posts', 'Posts'), link('study', 'Study'), link('preview', 'Preview'), link('results', 'Results'))),
         el('div', { class: 'side-foot' }, el('button', { class: 'btn-ghost', type: 'button', onclick: () => signOut() }, 'Close researcher page'))),
       main));
     if (page === 'study') R.studyPage(main);
     else if (page === 'preview') R.previewPage(main);
+    else if (page === 'results') R.resultsPage(main);
     else postsPage(main);
   }
 
@@ -168,7 +172,7 @@
   }
 
   function edit(existing) {
-    const post = Object.assign({ handle: '', caption: '', headline: '', topic: topics[0], kind: 'photo', collection: 'everyday', likes: 250, comments: [], image: '', ai_made: false },
+    const post = Object.assign({ handle: '', caption: '', headline: '', topic: topics[0], kind: 'photo', collection: 'everyday', likes: 250, comments: [], tricks: [], image: '', ai_made: false },
       JSON.parse(JSON.stringify(existing || {})));
     const dialog = el('dialog', { class: 'editor', 'aria-label': existing ? 'Edit post' : 'New post' });
     const preview = el('div', { class: 'phone' });
@@ -216,6 +220,9 @@
       } catch (e) { error.textContent = e.message || 'This file is not a picture.'; }
       pending = false; save.disabled = false;
     });
+    const tricks = el('input', { maxlength: 200, placeholder: 'Loaded question, False urgency' });
+    tricks.value = (post.tricks || []).join(', ');
+    tricks.addEventListener('input', () => { post.tricks = tricks.value.split(',').map((t) => t.trim()).filter(Boolean); });
     const ai = el('input', { type: 'checkbox' });
     ai.checked = !!post.ai_made;
     ai.addEventListener('change', () => { post.ai_made = ai.checked; });
@@ -239,6 +246,7 @@
         el('label', {}, 'Headline on the picture (optional)', bind(el('input', { maxlength: 120 }), 'headline')),
         el('div', { class: 'two' }, el('label', {}, 'Topic', select('topic', topics)), el('label', {}, 'Type', select('kind', ['photo', 'video']))),
         el('label', {}, 'Collection', select('collection', ['everyday', 'campaign'])),
+        el('label', {}, 'Tricks explained at the debriefing (campaign posts, comma between)', tricks),
         el('label', {}, 'Picture (optional)', file, el('span', { class: 'hint' }, 'Only pictures you made yourself or made with AI. No real people, and nothing taken from Instagram or other websites.')),
         noPicture,
         el('label', { class: 'tick' }, ai, 'This picture was made with AI'),
@@ -256,7 +264,7 @@
     dialog.showModal();
   }
 
-  Object.assign(R, { el: el, api: api, art: art, cap: cap, posts: () => posts, topics: () => topics });
+  Object.assign(R, { key: () => key, el: el, api: api, art: art, cap: cap, posts: () => posts, topics: () => topics });
 
   if (key) load().then(shell).catch((e) => signOut(e.message));
   else signOut();

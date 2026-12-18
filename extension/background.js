@@ -7,15 +7,15 @@ chrome.action.onClicked.addListener(() => {
 });
 
 // Only these fields are ever stored: numbers, true/false flags and the label.
+const LABELS = ['ai', 'real', 'unsure', 'unknown'];
 // No URLs, captions, usernames or video content.
 function clean(e) {
   const num = (v, fallback) => (typeof v === 'number' && isFinite(v) ? v : fallback);
   return {
     ts: num(e.ts, Date.now()),
-    label: e.label === 'ai' ? 'ai' : 'real',
-    uncertain: !!e.uncertain,        // the detector was close to 50/50
-    confidence: Math.min(1, Math.max(0, num(e.confidence, 0.5))),
-    labelSource: e.labelSource === 'detector' ? 'detector' : 'placeholder',
+    label: LABELS.indexOf(e.label) >= 0 && e.labelSource === 'detector' ? e.label : 'unknown',   // 'unsure' = detector close to 50/50
+    confidence: e.labelSource === 'detector' ? Math.min(1, Math.max(0, num(e.confidence, 0.5))) : null,
+    labelSource: e.labelSource === 'detector' ? 'detector' : 'none',
     durationSec: Math.max(0, Math.round(num(e.durationSec, 0))),
     watchSec: Math.max(0, Math.round(num(e.watchSec, 0) * 10) / 10),
     replays: Math.max(0, Math.round(num(e.replays, 0))),
@@ -64,7 +64,9 @@ function classify(frames) {
   return chrome.storage.local.get(['fl_state', 'fl_detector']).then((r) => {
     if (!r.fl_state || !r.fl_state.active || !r.fl_detector || !r.fl_detector.enabled) return { ok: false };
     return ensureOffscreen().then(() => chrome.runtime.sendMessage({ type: 'fl:offscreen-classify', frames: list }))
-      .then((reply) => reply || { ok: false, error: 'no answer from the detector page' });
+      .then((reply) => reply || { ok: false, error: 'no answer from the detector page' })
+      .catch((e) => ({ ok: false, error: String((e && e.message) || e).slice(0, 70) }))
+      .then((reply) => chrome.storage.local.set({ fl_diag: { ok: !!reply.ok, error: reply.error || '', at: Date.now() } }).then(() => reply));   // shown on the dashboard
   }).catch((e) => ({ ok: false, error: String((e && e.message) || e).slice(0, 70) }));
 }
 
@@ -83,14 +85,25 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }).catch(() => sendResponse({ ok: false }));
     return true;
   }
+  if (message && message.type === 'fl:checkin' && message.checkin) {
+    chrome.storage.local.get(['fl_state', 'fl_checkins']).then((r) => {
+      const mood = Math.round(message.checkin.mood);
+      if (!r.fl_state || !r.fl_state.active || !r.fl_checkins || !r.fl_checkins.enabled || !(mood >= 1 && mood <= 5)) { sendResponse({ ok: false }); return; }
+      return FLDB.patch(message.id, { checkin: { mood: mood, guessedAI: !!message.checkin.guessedAI } }).then((done) => {
+        sendResponse({ ok: done });
+        chrome.runtime.sendMessage({ type: 'fl:changed' }).catch(() => { /* dashboard is not open */ });
+      });
+    }).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
   if (!message || message.type !== 'fl:event' || !message.event) return;
 
   // Record only while the student is signed in, has given consent and tracking is switched on.
   chrome.storage.local.get('fl_state').then((result) => {
     const state = result.fl_state;
     if (!state || !state.active) { sendResponse({ ok: false }); return; }
-    return FLDB.add(clean(message.event)).then(() => {
-      sendResponse({ ok: true });
+    return FLDB.add(clean(message.event)).then((id) => {
+      sendResponse({ ok: true, id: id });
       chrome.runtime.sendMessage({ type: 'fl:changed' }).catch(() => { /* dashboard is not open */ });
     });
   }).catch(() => sendResponse({ ok: false }));

@@ -14,9 +14,13 @@
   }
   self.FLClassifyDataUrls = classifyDataUrls;
 
+  // One video at a time: the model and its canvas are shared.
+  let queue = Promise.resolve();
+  const inTurn = (frames) => { const next = queue.then(() => classifyDataUrls(frames)); queue = next.catch(() => {}); return next; };
+
   chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message || message.type !== 'fl:offscreen-classify') return;
-    classifyDataUrls(message.frames).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e).slice(0, 70) }));
+    inTurn(message.frames).then(sendResponse).catch((e) => sendResponse({ ok: false, error: String((e && e.message) || e).slice(0, 70) }));
     return true;
   });
 })();

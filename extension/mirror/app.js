@@ -59,6 +59,32 @@
       .catch(function () { return { status: 0, body: { error: 'The server cannot be reached. Please check your connection and try again.' } }; });
   }
 
+  // The control view of the debriefing is for anyone whose feed held no campaign post, whatever the group is called.
+  function isControl() { return !state.feed.some(function (p) { return p.influence; }); }
+  function thumb(p) { return p.image ? '<img src="/media/' + encodeURIComponent(p.image) + '.jpg" alt="" style="width:100%;height:100%;object-fit:cover">' : F.art(p); }
+
+  // Study published by the researcher: put the feed together here, on the participant's own device, from the posts
+  // and the group's injected posts that the server sent. The chosen topics are not sent for this.
+  function studyFeed(design, topics, videoShare, seed) {
+    var byId = {};
+    design.posts.forEach(function (p) { byId[p.id] = p; });
+    return window.FeedBuild.build(design.study, design.posts, topics, videoShare, seed).map(function (row, i) {
+      var p = byId[row.id];
+      return { id: p.id, handle: p.handle, caption: p.caption, topic: p.topic, kind: p.kind, image: p.image, label: row.label, bank: p,
+        hue: p.collection === 'campaign' ? 8 : 205, seed: i * 7919 + 1,
+        influence: p.collection === 'campaign' ? { tricks: p.tricks || [], card: p.headline || p.caption } : null };
+    });
+  }
+  function mountFeed() {
+    var host = document.getElementById('fv-host');
+    if (!host) return;
+    if (!state.feedNode) {
+      state.feedNode = window.FeedView(state.feed.map(function (p) { return { post: p.bank, label: p.label }; }), state.design.labels);
+      state.feedNode.querySelector('.fv-scroll').id = 'scroller';
+    }
+    host.appendChild(state.feedNode);
+  }
+
   /* ---------- randomness (software draws the group and the code, nobody chooses) ---------- */
   function randInt(n) {
     var a = new Uint32Array(1);
@@ -287,30 +313,39 @@
   function postHtml(p) {
     var colour = 'hsl(' + ((p.seed % 360)) + ' 55% 45%)';
     var initial = p.handle.charAt(0).toUpperCase();
-    return '<article class="post" data-id="' + p.id + '"><header><span class="av" style="background:' + colour + '">' + esc(initial) + '</span><b>' + esc(p.handle) + '</b><span class="dots">•••</span></header>' +
-      '<div class="art">' + F.art(p) + (p.kind === 'video' ? '<div class="play"><i></i></div><span class="vid">0:' + String(p.seconds).padStart(2, '0') + '</span>' : '') + '</div>' +
-      '<div class="acts"><button class="like" aria-label="Like">' + ICON.heart + '</button><button class="cmt" aria-label="Comment">' + ICON.comment + '</button><button aria-label="Share">' + ICON.share + '</button></div>' +
+    return '<article class="post" data-post="' + p.id + '"><header><span class="av" style="background:' + colour + '">' + esc(initial) + '</span><b>' + esc(p.handle) + '</b><span class="dots">•••</span></header>' +
+      '<div class="art" data-art>' + F.art(p) + (p.kind === 'video' ? '<div class="play"><i></i></div><span class="vid">0:' + String(p.seconds).padStart(2, '0') + '</span>' : '') + '</div>' +
+      '<div class="acts"><button class="like" data-like aria-label="Like">' + ICON.heart + '</button><button class="cmt" data-cmt aria-label="Comment">' + ICON.comment + '</button><button aria-label="Share">' + ICON.share + '</button></div>' +
       '<div class="meta"><b class="likes">' + num(p.likes) + ' likes</b><p><b>' + esc(p.handle) + '</b> ' + esc(p.caption) + '</p><small>' + p.hoursAgo + ' hours ago · ' + num(p.comments) + ' comments</small></div></article>';
   }
   function fmtTime(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
 
   function viewSession() {
+    var bar = '<div class="stopbar" role="region" aria-label="Stop button"><div class="timer"><div class="ring-t" id="ring" style="--p:' + Math.round(state.remaining / SESSION_SECONDS * 100) + '"><span id="clock">' + fmtTime(state.remaining) + '</span></div><span>Time left<br>Stop any time</span></div>' +
+      '<button class="btn stop" data-stop>Stop</button></div>';
+    var side = '<div class="side stack"><div><p class="eyebrow">The feed</p><h2>Scroll like you normally would</h2><p class="muted" style="margin-top:8px">Like, watch, skip. Nothing you do here is posted anywhere. All accounts and posts are invented. When you are done, or if you want to stop, press <b>Stop</b>. Please end the session only with the Stop button.</p></div></div>';
+    if (state.design) return bar + '<div class="session"><div id="fv-host" class="fv-app"></div>' + side + '</div>';
     var names = ['lena.moves', 'chef_marco', 'kai.run', 'ana', 'jo', 'zoe.art', 'omar'];
     var stories = names.map(function (n, i) { return '<div class="story"><div class="ring"><i style="background:hsl(' + (i * 47) + ' 55% 55%)"></i></div>' + n + '</div>'; }).join('');
-    return '<div class="stopbar" role="region" aria-label="Stop button"><div class="timer"><div class="ring-t" id="ring" style="--p:' + Math.round(state.remaining / SESSION_SECONDS * 100) + '"><span id="clock">' + fmtTime(state.remaining) + '</span></div><span>Time left<br>Stop any time</span></div>' +
-      '<button class="btn stop" data-stop>Stop</button></div>' +
+    return bar +
       '<div class="session"><div class="phone"><div class="phone-head"><span class="word">mirror</span><span>' + ICON.heart.replace('<svg', '<svg width="24" height="24" style="fill:none;stroke:#111;stroke-width:1.8"') + '</span></div>' +
       '<div class="scroller" id="scroller"><div class="stories">' + stories + '</div>' + state.feed.map(postHtml).join('') + '<p style="text-align:center;color:#888;padding:24px;font-size:13px">You have reached the end of this feed.</p></div>' +
-      '<div class="tabbar">' + ['home', 'search', 'plus', 'reel', 'user'].map(function (k) { return ICON[k]; }).join('') + '</div></div>' +
-      '<div class="side stack"><div><p class="eyebrow">The feed</p><h2>Scroll like you normally would</h2><p class="muted" style="margin-top:8px">Like, watch, skip. Nothing you do here is posted anywhere. All accounts and posts are invented. When you are done, or if you want to stop, press <b>Stop</b>. Please end the session only with the Stop button.</p></div></div></div>';
+      '<div class="tabbar">' + ['home', 'search', 'plus', 'reel', 'user'].map(function (k) { return ICON[k]; }).join('') + '</div></div>' + side + '</div>';
   }
 
   function startSession() {
     state.startError = '';
-    if (!SERVER) return beginSession(assignGroup());
+    if (!SERVER) {
+      var drawn = assignGroup();
+      state.design = window.MIRROR_DEMO ? window.MIRROR_DEMO[drawn] : null;   // the Android app carries an offline demo
+      return beginSession(drawn);
+    }
     var b = view.querySelector('[data-start]'); if (b) b.disabled = true;
     api('/api/assign').then(function (res) {
-      if (res.status === 200 && res.body.group) return beginSession(res.body.group);
+      if (res.status === 200 && res.body.group) {
+        state.design = res.body.study ? { study: res.body.study, posts: res.body.posts, labels: res.body.labels } : null;
+        return beginSession(res.body.group);
+      }
       state.startError = res.body.error || 'Something went wrong. Please try again.';
       render();
     });
@@ -322,7 +357,8 @@
     state.startedAt = new Date().toISOString();
     var videoShare = state.profile ? state.profile.videoShare : 0.5;
     var aiShare = state.profile && state.profile.feedLens && state.choice.categories.feed_lens ? state.profile.feedLens.ai_share : 0;
-    state.feed = F.buildFeed(state.choice.topics, videoShare, state.group, 36, aiShare);
+    state.feedNode = null;
+    state.feed = state.design ? studyFeed(state.design, state.choice.topics, videoShare, state.code) : F.buildFeed(state.choice.topics, videoShare, state.group, 36, aiShare);
     state.events = {};
     state.feed.forEach(function (p) { state.events[p.id] = { seen: false, dwellMs: 0, liked: false, commented: 0 }; });
     state.remaining = SESSION_SECONDS;
@@ -335,10 +371,11 @@
     last = Date.now();
     watcher = setInterval(function () { measure(scroller); }, 250);
     scroller.addEventListener('click', function (e) {
-      var post = e.target.closest('.post'); if (!post) return;
-      var ev = state.events[post.getAttribute('data-id')];
-      if (e.target.closest('.like')) { ev.liked = !ev.liked; e.target.closest('.like').classList.toggle('on', ev.liked); }
-      if (e.target.closest('.cmt')) ev.commented++;
+      var post = e.target.closest('[data-post]'); if (!post) return;
+      var ev = state.events[post.getAttribute('data-post')];
+      var heart = e.target.closest('[data-like]');
+      if (heart) { ev.liked = !ev.liked; heart.classList.toggle('on', ev.liked); }
+      if (e.target.closest('[data-cmt]')) ev.commented++;
     });
     timer = setInterval(function () {
       state.remaining--;
@@ -351,11 +388,11 @@
   function measure(scroller) {
     var now = Date.now(), dt = now - last, box = scroller.getBoundingClientRect();
     last = now;
-    scroller.querySelectorAll('.art').forEach(function (art) {
+    scroller.querySelectorAll('[data-art]').forEach(function (art) {
       var r = art.getBoundingClientRect();
       var shown = Math.max(0, Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top)) / r.height;
       if (shown >= 0.6) {
-        var ev = state.events[art.closest('.post').getAttribute('data-id')];
+        var ev = state.events[art.closest('[data-post]').getAttribute('data-post')];
         ev.dwellMs += dt;
         if (ev.dwellMs >= SEEN_MS) ev.seen = true;
       }
@@ -428,10 +465,10 @@
     var feed = state.feed, ev = state.events;
     var seen = feed.filter(function (p) { return ev[p.id].seen; });
     var inf = seen.filter(function (p) { return p.influence; });
-    var control = state.group === 'control';
+    var control = isControl();
     var all = feed.filter(function (p) { return p.influence; });
     var shown = (control ? [] : all).map(function (p) {
-      return '<div class="mini"><div class="thumb">' + F.art(p) + '</div><div><b>@' + esc(p.handle) + '</b><p class="muted small">' + esc(p.caption) + '</p><div class="tricks">' + p.influence.tricks.map(function (t) { return '<span class="trick">' + esc(t) + '</span>'; }).join('') + '</div></div></div>';
+      return '<div class="mini"><div class="thumb">' + thumb(p) + '</div><div><b>@' + esc(p.handle) + '</b><p class="muted small">' + esc(p.caption) + '</p><div class="tricks">' + p.influence.tricks.map(function (t) { return '<span class="trick">' + esc(t) + '</span>'; }).join('') + '</div></div></div>';
     }).join('');
     var status = state.sent === 'sending' ? 'Sending your answers \u2026' : state.sent === 'sent' ? 'Your answers were sent to the university server.' : state.sent === 'failed' ? 'Your answers could not be sent. Please write to ' + CONTACT + ' and quote your code.' :
       'Test version: nothing was sent anywhere.';
@@ -485,7 +522,7 @@
   function viewInsights() {
     var feed = state.feed, ev = state.events;
     if (!feed.length) return '<div class="card"><p class="muted">No session to show yet.</p></div>';
-    var control = state.group === 'control';
+    var control = isControl();
     var seen = feed.filter(function (p) { return ev[p.id].seen; });
     var inf = seen.filter(function (p) { return p.influence; }), norm = seen.filter(function (p) { return !p.influence; });
     var avg = function (list) { return list.length ? list.reduce(function (a, p) { return a + ev[p.id].dwellMs; }, 0) / list.length / 1000 : 0; };
@@ -572,6 +609,7 @@
     var html = state.step === 0 ? viewInfo() : state.step === 1 ? (state.loginView ? viewLogin() : viewConsent()) : state.step === 2 ? viewData() : state.step === 3 ? viewBefore() :
       state.step === 4 ? viewSession() : state.step === 5 ? viewAfter() : viewDebrief();
     view.innerHTML = html;
+    if (state.step === 4 && state.design) mountFeed();
     if (state.step === 2 && state.sub === 'load') bindDrop();
     if (state.step === 6 && state.tab === 'insights') animateIn();
   }
@@ -652,7 +690,7 @@
     else if (t.hasAttribute('data-finish')) finish();
     else if (t.hasAttribute('data-restart')) {
       state.pre = blankAnswers(); state.post = blankAnswers(); state.q = { notice: null, noticeText: '', accuracy: null, about: '', discomfort: null, discomfortText: '', hours: '', age: '', gender: '' };
-      state.consent = [false, false, false, false, false, false]; state.group = null; state.code = null; state.stopped = false; state.tab = 'explain'; go(0);
+      state.consent = [false, false, false, false, false, false]; state.design = null; state.feedNode = null; state.group = null; state.code = null; state.stopped = false; state.tab = 'explain'; go(0);
     }
   });
   view.addEventListener('change', function (e) {

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Feed Lens, extension-mode test page</title>
+  <link rel="stylesheet" href="../extension/dashboard/styles.css">
+</head>
+<body>
+  <!-- A developer test page. It runs the real dashboard, background worker and Instagram tracker in one
+       normal web page, with stand-ins for Chrome's extension features and fake <video> elements. -->
+  <div id="root"></div>
+  <div id="fake-feed" style="position:fixed;right:12px;top:12px;width:170px;display:flex;flex-direction:column;gap:8px;z-index:5"></div>
+
+  <script>
+    (function () {
+      const messageHandlers = [];
+      const changeHandlers = [];
+      const storage = {};
+      window.chrome = {
+        runtime: {
+          id: 'test-extension',
+          getContexts: () => Promise.resolve(window.__offscreenMade ? [{ contextType: 'OFFSCREEN_DOCUMENT' }] : []),
+          getURL: (p) => location.origin + '/extension/' + p,
+          onMessage: { addListener: (fn) => messageHandlers.push(fn) },
+          sendMessage: (message) => new Promise((resolve) => {
+            let answered = false;
+            messageHandlers.forEach((fn) => fn(message, {}, (reply) => { answered = true; resolve(reply); }));
+            setTimeout(() => { if (!answered) resolve(undefined); }, message && /classify/.test(message.type) ? 60000 : 60);   // the detector needs time to load
+          }),
+        },
+        storage: {
+          local: {
+            get: (key) => { const out = {}; [].concat(key).forEach((k) => { out[k] = storage[k]; }); return Promise.resolve(out); },
+            set: (values) => {
+              const changes = {};
+              Object.keys(values).forEach((k) => { changes[k] = { oldValue: storage[k], newValue: values[k] }; storage[k] = values[k]; });
+              changeHandlers.forEach((fn) => fn(changes, 'local'));
+              return Promise.resolve();
+            },
+          },
+          onChanged: { addListener: (fn) => changeHandlers.push(fn) },
+        },
+        action: { onClicked: { addListener: () => {} } },
+        offscreen: { createDocument: () => { window.__offscreenMade = true; return Promise.resolve(); } },
+        tabs: { create: () => {} },
+      };
+      window.__storage = storage;
+      // Test only: the tracker's panels use closed shadow DOM; keep a handle so the test can click them.
+      window.__shadows = [];
+      const realAttach = Element.prototype.attachShadow;
+      Element.prototype.attachShadow = function (init) { const s = realAttach.call(this, { mode: 'open' }); window.__shadows.push(s); return s; };
+      window.importScripts = () => {};  // db.js is loaded by a script tag below
+      // Test only: with #manual in the address, the test decides which video is "on screen" (hidden panes never fire the real observer).
+      if (location.search.indexOf('manual') >= 0) {
+        Object.defineProperty(document, 'visibilityState', { get: () => 'visible' });
+        window.IntersectionObserver = class {
+          constructor(cb) { window.__show = (video, ratio) => cb([{ target: video, intersectionRatio: ratio }]); }
+          observe() {} unobserve() {} disconnect() {}
+        };
+      }
+    })();
+  </script>
+  <script src="../extension/dashboard/icons.js"></script>
+  <script src="../extension/dashboard/db.js"></script>
+  <script src="../extension/dashboard/examples-db.js"></script>
+  <script src="../extension/dashboard/data.js"></script>
+  <script src="../extension/dashboard/stats.js"></script>
+  <script src="../extension/dashboard/charts.js"></script>
+  <script src="../extension/dashboard/export.js"></script>
+  <script src="../extension/dashboard/examples.js"></script>
+  <script src="../extension/dashboard/views.js"></script>
+  <script src="../extension/dashboard/app.js"></script>
+  <script src="../extension/detector/ort/ort.wasm.min.js"></script>
+  <script src="../extension/detector/detector.js"></script>
+  <script src="../extension/detector/offscreen.js"></script>
+  <script src="../extension/background.js"></script>
+  <script src="../extension/content/tracker.js"></script>
+  <script>
+    // Makes a fake video that plays, so the tracker has something to measure.
+    window.addFakeVideo = function (id, durationSec) {
+      const v = document.createElement('video');
+      v.style.cssText = 'width:160px;height:90px;background:#333;border-radius:8px';
+      let time = 0;
+      Object.defineProperties(v, {
+        duration: { value: durationSec },
+        videoWidth: { value: 360 },
+        videoHeight: { value: 640 },
+        paused: { value: false },
+        ended: { value: false },
+        readyState: { value: 4 },
+        currentSrc: { value: 'blob:fake-' + id },
+        currentTime: { get: () => time, set: (t) => { time = t; } },
+      });
+      const timer = setInterval(() => { time = (time + 0.25) % durationSec; }, 250);
+      v.__stop = () => clearInterval(timer);
+      document.getElementById('fake-feed').appendChild(v);
+      return v;
+    };
+  </script>
+</body>
+</html>

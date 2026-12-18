@@ -172,7 +172,8 @@
   const stamp = (ts) => new Date(ts).toLocaleString('sv-SE');   // 2026-10-14 21:35:10, sorts correctly in Excel
   const mean = (arr) => (arr.length ? arr.reduce((s, v) => s + v, 0) / arr.length : null);
 
-  function buildWorkbook(range) {
+  // The three tables, shared by the Excel, JSON and HTML files.
+  function buildTables(range) {
     const now = Date.now();
     const win = S.windowFor(range, now);
     const list = S.pick(FL.store.events, win.start, win.end);
@@ -180,14 +181,13 @@
     const a = cur.ai;
     const r = cur.real;
     const diff = (x, y) => (x == null || y == null ? null : round1(x - y));
-    const placeholder = list.some((e) => e.labelSource === 'placeholder');
 
     const summary = [
       ['Feed Lens results'],
       ['Period', win.name.charAt(0).toUpperCase() + win.name.slice(1) + ' (' + new Date(win.start).toLocaleDateString('en-GB') + ' to ' + new Date(now).toLocaleDateString('en-GB') + ')'],
       ['Created', new Date(now).toLocaleString('en-GB')],
       ['Data', FL.store.isDemo ? 'Demo data (example videos, not real browsing)' : 'Recorded on this device'],
-      ['Labels', FL.store.isDemo ? 'Example labels' : placeholder ? 'Placeholder labels, not real detections yet' : 'Detector labels'],
+      ['Labels', FL.store.isDemo ? 'Example labels' : cur.judged ? 'Detector labels (estimates)' : 'No videos judged: the detector was off'],
       ['Note', 'These numbers show patterns in browsing. They do not show that AI videos cause anything.'],
       [],
       ['Measure', 'Normal videos', 'AI videos', 'Difference (AI minus normal)'],
@@ -204,7 +204,10 @@
       ['Check-ins answered', r.moodN, a.moodN, null],
       ['Average mood after video (1 to 5)', round1(r.mood), round1(a.mood), diff(round1(a.mood), round1(r.mood))],
       [],
-      ['AI share of all videos (%)', pct1(cur.share)],
+      ['AI share of judged videos (%)', pct1(cur.share)],
+      ['Videos judged AI or normal', cur.judged],
+      ['Videos marked not sure', cur.unsure],
+      ['Videos not judged', cur.unknown],
     ];
 
     const videos = [[
@@ -214,9 +217,9 @@
     list.slice().sort((x, y) => x.ts - y.ts).forEach((e) => {
       videos.push([
         stamp(e.ts),
-        e.label === 'ai' ? 'Likely AI' : 'Likely real',
-        e.labelSource === 'detector' ? 'Detector' : e.labelSource === 'placeholder' ? 'Placeholder' : 'Demo',
-        Math.round(e.confidence * 100),
+        FL.labelName(e.label),
+        e.labelSource === 'detector' ? 'Detector' : e.labelSource === 'none' ? 'None' : 'Demo',
+        e.confidence == null ? '' : Math.round(e.confidence * 100),
         e.durationSec,
         round1(e.watchSec),
         pct1(Math.min(1, e.watchSec / (e.durationSec || 1))),
@@ -227,20 +230,54 @@
       ]);
     });
 
-    const daily = [[win.hourly ? 'Hour' : 'Day', 'Videos', 'Normal videos', 'AI videos', 'AI share (%)', 'Avg watch, normal (s)', 'Avg watch, AI (s)']];
+    const daily = [[win.hourly ? 'Hour' : 'Day', 'Videos', 'Normal videos', 'AI videos', 'No label', 'AI share of judged (%)', 'Avg watch, normal (s)', 'Avg watch, AI (s)']];
     S.buckets(list, win).forEach((b) => {
       daily.push([
-        b.tip, b.total, b.real, b.ai, pct1(b.share),
+        b.tip, b.total, b.real, b.ai, b.other, pct1(b.share),
         round1(mean(b.events.filter((e) => e.label === 'real').map((e) => e.watchSec))),
         round1(mean(b.events.filter((e) => e.label === 'ai').map((e) => e.watchSec))),
       ]);
     });
 
+    return { summary: summary, videos: videos, daily: daily };
+  }
+
+  function buildWorkbook(range) {
+    const t = buildTables(range);
     return workbook([
-      { name: 'Summary', rows: summary, opts: { widths: [38, 18, 18, 28], boldRows: [0, 7] } },
-      { name: 'Videos', rows: videos, opts: { widths: [20, 12, 14, 14, 16, 12, 16, 9, 8, 16, 8, 9, 22, 18], headerRow: 0, freeze: true } },
-      { name: 'By day', rows: daily, opts: { widths: [18, 10, 15, 12, 13, 22, 20], headerRow: 0, freeze: true } },
+      { name: 'Summary', rows: t.summary, opts: { widths: [38, 18, 18, 28], boldRows: [0, 7] } },
+      { name: 'Videos', rows: t.videos, opts: { widths: [20, 12, 14, 14, 16, 12, 16, 9, 8, 16, 8, 9, 22, 18], headerRow: 0, freeze: true } },
+      { name: 'By day', rows: t.daily, opts: { widths: [18, 10, 15, 12, 13, 10, 22, 22, 20], headerRow: 0, freeze: true } },
     ]);
+  }
+
+  // JSON: each table row becomes an object named by the column headings. Empty cells are null.
+  function buildJson(range) {
+    const t = buildTables(range);
+    const empty = (v) => (v === '' || v === undefined ? null : v);
+    const objects = (rows) => rows.slice(1).map((row) => rows[0].reduce((o, key, i) => { o[key] = empty(row[i]); return o; }, {}));
+    const about = {};
+    t.summary.slice(1, 6).forEach((row) => { about[row[0]] = row[1]; });
+    const head = t.summary.findIndex((row) => row[0] === 'Measure');
+    const compare = [t.summary[head]].concat(t.summary.slice(head + 1).filter((row) => row.length > 2));
+    const totals = {};
+    t.summary.slice(head + 1).filter((row) => row.length === 2).forEach((row) => { totals[row[0]] = empty(row[1]); });
+    return JSON.stringify({ schema: 'feed-lens-results/1', about: about, totals: totals, comparison: objects(compare), videos: objects(t.videos), by_day: objects(t.daily) }, null, 2);
+  }
+
+  // HTML: one self-contained page with the same tables.
+  function buildHtml(range) {
+    const t = buildTables(range);
+    const cell = (tag, v) => '<' + tag + '>' + (v === null || v === undefined ? '' : esc(v)) + '</' + tag + '>';
+    const table = (title, rows, header) => '<h2>' + title + '</h2><table>' + rows.map((row, r) => {
+      const tag = header.indexOf(r) >= 0 ? 'th' : 'td';
+      return '<tr>' + (row.length ? row.map((v) => cell(tag, v)).join('') : '<td>&nbsp;</td>') + '</tr>';
+    }).join('') + '</table>';
+    const head = t.summary.findIndex((row) => row[0] === 'Measure');
+    return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Feed Lens results</title>' +
+      '<style>body{font:14px system-ui,sans-serif;margin:24px;color:#10151b;background:#fff}table{border-collapse:collapse;margin-bottom:28px;display:block;overflow-x:auto}' +
+      'th,td{border:1px solid #d8d7cf;padding:5px 10px;text-align:left;white-space:nowrap}th{background:#f2f1ea}</style></head><body><h1>Feed Lens results</h1>' +
+      table('Summary', t.summary.slice(1), [head - 1]) + table('Videos', t.videos, [0]) + table('By day', t.daily, [0]) + '</body></html>';
   }
 
   // The file handed to Mirror Feed. Only summary numbers: no URLs, captions, usernames or single events.
@@ -261,7 +298,7 @@
       schema: 'feed-lens-donation/1',
       source: 'feed_lens',
       data_origin: FL.store.isDemo ? 'demo' : 'recorded',
-      label_source: events.some((e) => e.labelSource === 'detector') ? 'detector' : events.some((e) => e.labelSource === 'placeholder') ? 'placeholder' : 'demo',
+      label_source: events.some((e) => e.labelSource === 'detector') ? 'detector' : events.some((e) => e.labelSource === 'none') ? 'none' : 'demo',
       period: { from: times.length ? day(Math.min.apply(null, times)) : null, to: times.length ? day(Math.max.apply(null, times)) : null },
       videos_total: cur.n,
       ai_share: rate3(cur.share),
@@ -287,6 +324,12 @@
       const name = 'feed-lens-results-' + new Date().toISOString().slice(0, 10) + '.xlsx';
       download(buildWorkbook(range), name);
     },
+    json: function (range) {
+      download(new Blob([buildJson(range)], { type: 'application/json' }), 'feed-lens-results-' + new Date().toISOString().slice(0, 10) + '.json');
+    },
+    html: function (range) {
+      download(new Blob([buildHtml(range)], { type: 'text/html' }), 'feed-lens-results-' + new Date().toISOString().slice(0, 10) + '.html');
+    },
     // Opens the printable report. In the print window, choose "Save as PDF".
     pdf: function (range) {
       window.open('report.html?range=' + encodeURIComponent(range), '_blank');
@@ -303,6 +346,8 @@
       try { localStorage.setItem('fl.mirror_handoff', JSON.stringify(buildMirrorFile())); } catch (err) { /* storage blocked: Mirror starts empty */ }
     },
     _build: buildWorkbook,   // used by tests
+    _json: buildJson,
+    _html: buildHtml,
     _mirrorFile: buildMirrorFile,
   };
 })();
