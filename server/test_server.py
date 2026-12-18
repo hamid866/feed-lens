@@ -12,13 +12,48 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PORT = 18765
 BASE = 'http://127.0.0.1:%d' % PORT
 tmp = tempfile.mkdtemp()
-env = dict(os.environ, MIRROR_PORT=str(PORT), MIRROR_DATA=tmp, MIRROR_DEV='1', MIRROR_MAX_COMPLETE='4')
+
+
+class FakeAI(BaseHTTPRequestHandler):
+    """Stands in for Ollama: one model, and an answer that needs cleaning."""
+    answer = {'posts': [
+        {'account': 'Kitty Lover!!', 'caption': 'My kitten found the yarn. See https://bad.example/x',
+         'comments': [{'account': 'a b', 'text': 'so cute www.bad.example'}, {'account': 'x', 'text': ''}]},
+        {'account': 'second.one', 'caption': 'my kitten found the yarn. see', 'comments': 'nonsense'},
+        {'account': 'third_one', 'caption': '', 'comments': []},
+        {'account': 'fourth', 'caption': 'Nap time again.', 'comments': []}]}
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self.reply({'data': [{'id': 'fake:1b'}]})
+
+    def do_POST(self):
+        self.rfile.read(int(self.headers['Content-Length']))
+        self.reply({'choices': [{'message': {'content': 'Here you are: ' + json.dumps(self.answer)}}]})
+
+    def reply(self, obj):
+        data = json.dumps(obj).encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+
+fake_ai = ThreadingHTTPServer(('127.0.0.1', 0), FakeAI)
+threading.Thread(target=fake_ai.serve_forever, daemon=True).start()
+env = dict(os.environ, MIRROR_PORT=str(PORT), MIRROR_DATA=tmp, MIRROR_DEV='1', MIRROR_MAX_COMPLETE='4',
+           MIRROR_AI_URL='http://127.0.0.1:%d/v1' % fake_ai.server_address[1])
 proc = subprocess.Popen([sys.executable, str(HERE / 'server.py')], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
 failures = []
 
@@ -257,6 +292,24 @@ try:
     check('post file shows the link and the taps', 'https://t.me/valdria_news' in text and 'link_taps' in text)
     research('studies/publish', {'id': open_id, 'publish': False}, key)
     check('a study keeps the timer unless it is switched off', all(x['timer'] for x in research('studies', key=key)[1]['studies'] if x['id'] == ex['id']))
+
+    # the AI post writer (with a stand-in for the model)
+    s, r = research('writer', key=key); check('writer lists the installed models', s == 200 and r['models'] == ['fake:1b'], r)
+    check('writer needs the key', research('writer')[0] == 401 and research('write', {'count': 5})[0] == 401)
+    ask = {'topic': 'pets', 'about': 'kittens', 'language': 'en', 'count': 5, 'model': 'fake:1b'}
+    before = len(research('posts', key=key)[1]['posts'])
+    s, r = research('write', ask, key)
+    d = r.get('posts') or []
+    check('drafts come back, empty and repeated captions dropped', s == 200 and [x['caption'] for x in d] == ['My kitten found the yarn. See', 'Nap time again.'], r)
+    check('account names and links are cleaned', bool(d) and d[0]['handle'] == 'kitty.lover' and 'bad.example' not in json.dumps(d), d[:1])
+    check('drafting saves nothing', len(research('posts', key=key)[1]['posts']) == before)
+    s, r = research('posts', d[0], key); saved = next((p for p in research('posts', key=key)[1]['posts'] if p['id'] == r.get('id')), {})
+    check('an added draft records the model', saved.get('written_by') == 'fake:1b' and saved.get('topic') == 'pets', saved)
+    s, r = research('write', ask, key); check('a caption already in the bank is not offered again', 'My kitten found the yarn. See' not in [x['caption'] for x in r.get('posts', [])], r)
+    check('unknown model refused', research('write', dict(ask, model='other'), key)[0] == 400)
+    check('unknown topic refused', research('write', dict(ask, topic='nope'), key)[0] == 400)
+    fake_ai.shutdown(); fake_ai.server_close()
+    s, r = research('write', ask, key); check('a clear message when the AI is off', s == 400 and 'not running' in r.get('error', ''), r)
 
     (Path(tmp) / 'researcher.key').write_text('my-own-password-2027')
     check('own password works without a restart', research('posts', key='my-own-password-2027')[0] == 200)

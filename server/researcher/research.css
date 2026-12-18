@@ -104,3 +104,15 @@ dialog.picker::backdrop { background: rgba(8, 12, 18, 0.55); }
 .key-screen .remember { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
 
 label.timer-switch { display: flex; flex-direction: row; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; }
+
+dialog.writer { width: min(720px, calc(100vw - 32px)); }
+dialog.writer h2 { margin: 0 0 4px; }
+.writer-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0; }
+.writer-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 700; }
+.writer-fields .wide { grid-column: 1 / -1; }
+.writer-fields input, .writer-fields select, .draft textarea { font: inherit; font-weight: 400; padding: 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); width: 100%; box-sizing: border-box; }
+.writer-list { margin-top: 8px; }
+.draft { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.draft textarea { margin: 4px 0; resize: vertical; }
+.draft-comment { color: var(--text-2); }
+@media (max-width: 600px) { .writer-fields { grid-template-columns: 1fr; } }

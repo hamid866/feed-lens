@@ -39,6 +39,7 @@ from urllib.parse import parse_qs, urlparse
 import postbank
 import results
 import studies
+import writer
 
 HERE = Path(__file__).resolve().parent
 HOST = os.environ.get('MIRROR_HOST', '127.0.0.1')
@@ -104,6 +105,7 @@ PENDING = {}     # keyed hash of email -> {code_hash, exp, tries}
 EMAIL_RATE = {}  # keyed hash of email -> [timestamps]
 IP_RATE = {}     # keyed hash of ip -> [timestamps]
 MEM_LOCK = threading.Lock()
+AI_BUSY = threading.Lock()      # the AI writes for one request at a time
 
 
 def khash(text):
@@ -276,6 +278,10 @@ class Handler(BaseHTTPRequestHandler):
             if self._locked_out() or not self._is_researcher():
                 return self._json(401, {'error': 'The researcher key is not right.'})
             return self._json(200, {'ok': True, 'studies': STUDIES.list(), 'modes': studies.MODES, 'labels': studies.LABELS})
+        if path == '/api/researcher/writer':
+            if self._locked_out() or not self._is_researcher():
+                return self._json(401, {'error': 'The researcher key is not right.'})
+            return self._json(200, {'ok': True, 'models': writer.models(), 'languages': writer.LANGUAGES})
         if path in ('/api/researcher/results', '/api/researcher/export'):
             if self._locked_out() or not self._is_researcher():
                 return self._json(401, {'error': 'The researcher key is not right.'})
@@ -357,6 +363,8 @@ class Handler(BaseHTTPRequestHandler):
                 if results.delete(DB, DB_LOCK, data.get('code')):
                     return self._json(200, {'ok': True})
                 return self._json(400, {'error': 'There is no session with this code.'})
+            if path == '/api/researcher/write':
+                return self.write_posts(data)
             if path == '/api/researcher/images':
                 return self._json(200, {'ok': True, 'image': BANK.add_image(data.get('data'))})
         except postbank.Invalid as exc:
@@ -365,6 +373,23 @@ class Handler(BaseHTTPRequestHandler):
             print('[error]', type(exc).__name__, exc, flush=True)
             return self._json(500, {'error': 'Server error. Please try again later.'})
         return self._json(404, {'error': 'not found'})
+
+    def write_posts(self, data):
+        """Draft posts from the AI. Nothing is saved here: the researcher picks what to add."""
+        try:
+            count = max(1, min(int(data.get('count')), writer.AT_ONCE))
+        except (TypeError, ValueError):
+            raise postbank.Invalid('How many posts?')
+        if not AI_BUSY.acquire(blocking=False):
+            raise postbank.Invalid('The AI is still writing. Wait a moment.')
+        try:
+            taken = [p['caption'] for p in BANK.list()]
+            taken += [str(c)[:500] for c in (data.get('drafted') or [])[:200]]
+            drafts = writer.write(data.get('topic'), data.get('about'), data.get('language'), count,
+                                  data.get('model'), data.get('collection', 'everyday'), taken)
+        finally:
+            AI_BUSY.release()
+        return self._json(200, {'ok': True, 'posts': drafts})
 
     def login_request(self, data):
         email = str(data.get('email', '')).strip().lower()

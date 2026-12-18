@@ -111,13 +111,15 @@
       el('div', { class: 'tags' }, el('span', {}, cap(post.topic)), post.collection === 'campaign' ? el('span', { class: 'campaign' }, 'Campaign') : null,
         (post.comments || []).length ? el('span', {}, post.comments.length + (post.comments.length === 1 ? ' comment' : ' comments')) : null,
         post.ai_made ? el('span', {}, 'AI picture') : null,
-        post.link ? el('span', {}, 'Link') : null),
+        post.link ? el('span', {}, 'Link') : null,
+        post.written_by ? el('span', {}, 'AI text') : null),
       actions));
   }
   function draw() {
     const list = visible();
     counter.textContent = list.length + ' of ' + posts.length + ' posts';
-    grid.replaceChildren(...list.map(card));
+    grid.replaceChildren(...list.slice(0, 200).map(card));      // thousands of cards would make the page slow
+    if (list.length > 200) grid.append(el('p', { class: 'count' }, 'The first 200 are shown. Use the search or the filters to find others.'));
     if (!list.length) grid.append(el('p', { class: 'count' }, 'No posts match.'));
   }
 
@@ -153,7 +155,8 @@
     main.replaceChildren(
       el('div', { class: 'topbar' },
         el('div', { class: 'titles' }, el('div', { class: 'accent two-tone' }), el('h1', {}, 'Posts'), el('p', {}, 'The invented posts that can appear in the feed. Participants never see this page.')),
-        el('div', { class: 'controls' }, el('button', { class: 'btn', type: 'button', onclick: () => edit(null) }, 'New post'))),
+        el('div', { class: 'controls' }, el('button', { class: 'btn-ghost', type: 'button', onclick: () => R.writerDialog(() => load().then(() => { filter.text = ''; draw(); })) }, 'Write with AI'),
+          el('button', { class: 'btn', type: 'button', onclick: () => edit(null) }, 'New post'))),
       el('div', { class: 'filters' }, search, topic, group, counter),
       grid);
     draw();
