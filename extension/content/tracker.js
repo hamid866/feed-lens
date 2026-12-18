@@ -7,6 +7,9 @@
   const MIN_VISIBLE = 0.6;   // share of the video that must be on screen to count as "watching"
   const MIN_WATCH_MS = 700;  // shorter looks are ignored
   const TICK_MS = 250;
+  const FRAME_AT_MS = [250, 750, 1750, 3250];   // watching time at which the detector's frames are taken
+  const ASK_CHANCE = 1 / 8;  // check-ins: about one video in eight ...
+  const ASK_GAP_MS = 60000;  // ... and never more than once a minute
 
   // Names of Instagram's buttons, in English and German (lower case).
   const REACTIONS = {
@@ -19,6 +22,7 @@
   let active = false;           // true only while the student is signed in, has consented and tracking is on
   let detecting = false;        // true only while the student has switched on the on-device detector in the dashboard
   let collecting = false;       // true only while the student has switched on "collect examples" in the dashboard
+  let asking = false;           // true only while the student has switched on check-in questions in the dashboard
   const views = new Map();      // <video> element -> what we know about the current look at it
   let badge = null, badgeTxt = null, seenCount = 0, lastReason = '';
 
@@ -26,7 +30,7 @@
   function setActive(value) {
     if (value === active) return;
     active = value;
-    if (!active) views.clear();   // anything half-recorded is thrown away, not saved
+    if (!active) { views.clear(); closeCheckin(); }   // anything half-recorded is thrown away, not saved
     else rescan();
     updateBadge();
     updatePanel();
@@ -36,15 +40,17 @@
     updatePanel();
   }
   try {
-    chrome.storage.local.get(['fl_state', 'fl_examples', 'fl_detector']).then((r) => {
+    chrome.storage.local.get(['fl_state', 'fl_examples', 'fl_detector', 'fl_checkins']).then((r) => {
       setCollecting(!!(r.fl_examples && r.fl_examples.collect));
       detecting = !!(r.fl_detector && r.fl_detector.enabled);
+      asking = !!(r.fl_checkins && r.fl_checkins.enabled);
       setActive(!!(r.fl_state && r.fl_state.active));
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'local') return;
       if (changes.fl_examples) setCollecting(!!(changes.fl_examples.newValue && changes.fl_examples.newValue.collect));
       if (changes.fl_detector) detecting = !!(changes.fl_detector.newValue && changes.fl_detector.newValue.enabled);
+      if (changes.fl_checkins) { asking = !!(changes.fl_checkins.newValue && changes.fl_checkins.newValue.enabled); if (!asking) closeCheckin(); }
       if (changes.fl_state) setActive(!!(changes.fl_state.newValue && changes.fl_state.newValue.active));
     });
   } catch (e) { /* extension was reloaded; this page needs a refresh */ }
@@ -61,7 +67,7 @@
       'font:600 12px system-ui,-apple-system,sans-serif;color:#fff;background:#10151b;padding:7px 12px;border-radius:99px;' +
       'box-shadow:0 6px 20px rgba(0,0,0,.35);opacity:.92;pointer-events:none}' +
       '.dot{width:8px;height:8px;border-radius:50%;background:#2fc02f}' +
-      '</style><div class="pill"><span class="dot"></span><span class="txt">Feed Lens v0.2 is recording</span></div>';
+      '</style><div class="pill"><span class="dot"></span><span class="txt">Feed Lens v0.3 is recording</span></div>';
     badgeTxt = shadow.querySelector('.txt');
     document.documentElement.appendChild(badge);
   }
@@ -155,19 +161,6 @@
     busy = false;
   }
 
-  // ---------- A placeholder label, used while the on-device detector is switched off ----------
-  // It is stable per video, so the same video always gets the same label. It is NOT a real detection.
-  function placeholderLabel(video) {
-    const key = (video.currentSrc || video.src || '') + '|' + Math.round((video.duration || 0) * 10);
-    let h = 2166136261;
-    for (let i = 0; i < key.length; i++) { h ^= key.charCodeAt(i); h = Math.imul(h, 16777619); }
-    h = h >>> 0;
-    return {
-      label: h % 100 < 30 ? 'ai' : 'real',
-      confidence: Math.round((0.6 + ((h >>> 8) % 36) / 100) * 100) / 100,
-    };
-  }
-
   // ---------- Following each video ----------
   const io = new IntersectionObserver((entries) => {
     if (!active) return;
@@ -179,7 +172,7 @@
         views.set(video, {
           startedAt: Date.now(), watchMs: 0, replays: 0, lastTime: video.currentTime || 0, ratio: entry.intersectionRatio,
           liked: false, commented: false, saved: false, shared: false,
-          frames: [], nextFrameAt: 1500, protectedVideo: false,
+          frames: [], protectedVideo: false,
         });
       } else if (visible && view) {
         view.ratio = entry.intersectionRatio;
@@ -210,9 +203,8 @@
       const time = video.currentTime;
       if (isFinite(duration) && duration > 0 && view.lastTime > duration * 0.8 && time < duration * 0.25) view.replays++;
       view.lastTime = time;
-      // While the detector is on: one small frame about every 1.5 seconds of watching, up to four.
-      if (detecting && !view.protectedVideo && view.frames.length < 4 && view.watchMs >= view.nextFrameAt) {
-        view.nextFrameAt += 1500;
+      // While the detector is on: small frames early, so videos that are skipped quickly can be judged too.
+      if (detecting && !view.protectedVideo && view.frames.length < FRAME_AT_MS.length && view.watchMs >= FRAME_AT_MS[view.frames.length]) {
         try { const f = grabSmall(video); if (f) view.frames.push(f); } catch (e) { view.protectedVideo = true; view.frames = []; }
       }
     });
@@ -235,37 +227,89 @@
       saved: view.saved,
       shared: view.shared,
     };
-    const g = placeholderLabel(video);   // worked out now: Instagram may reuse the <video> element before the detector answers
-    const placeholder = () => Object.assign({}, base, { label: g.label, confidence: g.confidence, labelSource: 'placeholder' });
     const frames = view.frames;
     view.frames = [];
-    if (!detecting || frames.length < 2) { lastReason = view.protectedVideo ? 'video protected' : 'only ' + frames.length + ' frame(s)'; send(placeholder()); return; }
-    // Ask the detector (in this extension's offscreen page). If it fails, fall back to the placeholder label.
+    // No label is ever made up: a video the detector could not judge is stored as "unknown".
+    const unknown = (reason) => { lastReason = reason; return Object.assign({}, base, { label: 'unknown', confidence: null, labelSource: 'none' }); };
+    if (!detecting) { send(unknown('detector off')); return; }
+    if (frames.length < 2) { send(unknown(view.protectedVideo ? 'video protected' : 'only ' + frames.length + ' frame(s)')); return; }
+    // Ask the detector (in this extension's offscreen page).
     let p;
-    try { p = chrome.runtime.sendMessage({ type: 'fl:classify', frames: frames }); } catch (e) { lastReason = 'extension reloaded, refresh the page'; send(placeholder()); return; }
+    try { p = chrome.runtime.sendMessage({ type: 'fl:classify', frames: frames }); } catch (e) { send(unknown('extension reloaded, refresh the page')); return; }
     Promise.resolve(p).then((r) => {
-      if (!r || !r.ok) { lastReason = (r && r.error) || 'no answer'; return placeholder(); }
+      if (!r || !r.ok) return unknown((r && r.error) || 'no answer');
       return Object.assign({}, base, {
-        label: r.score >= 0.5 ? 'ai' : 'real', uncertain: r.label === 'unsure',
+        label: r.label === 'unsure' ? 'unsure' : (r.score >= 0.5 ? 'ai' : 'real'),
         confidence: Math.round(Math.max(r.score, 1 - r.score) * 100) / 100, labelSource: 'detector',
       });
-    }).catch((e) => { lastReason = String((e && e.message) || e).slice(0, 60); return placeholder(); }).then(send);
+    }).catch((e) => unknown(String((e && e.message) || e).slice(0, 60))).then(send);
   }
   // The pill shows what was just recorded, so a test takes a minute: how many videos, and the last label.
+  // While check-ins are on, the label is hidden, so it cannot influence the student's own guess.
   function note(event) {
     seenCount++;
     if (!badgeTxt) return;
+    const count = 'Feed Lens v0.3 is recording \u00b7 ' + seenCount + ' video' + (seenCount > 1 ? 's' : '');
+    if (asking) { badgeTxt.textContent = count; return; }
     const last = event.labelSource === 'detector'
-      ? (event.uncertain ? 'not sure' : (event.label === 'ai' ? 'AI' : 'normal')) + ' ' + Math.round(event.confidence * 100) + '%'
-      : (detecting ? 'detector failed (' + (lastReason || 'unknown') + ')' : 'placeholder label');
-    badgeTxt.textContent = 'Feed Lens v0.2 is recording \u00b7 ' + seenCount + ' video' + (seenCount > 1 ? 's' : '') + ' \u00b7 last: ' + last;
+      ? (event.label === 'unsure' ? 'not sure' : (event.label === 'ai' ? 'AI' : 'normal')) + ' ' + Math.round(event.confidence * 100) + '%'
+      : (detecting ? 'not judged (' + (lastReason || 'unknown') + ')' : 'not judged (detector off)');
+    badgeTxt.textContent = count + ' \u00b7 last: ' + last;
   }
   function send(event) {
     note(event);
-    try {
-      const p = chrome.runtime.sendMessage({ type: 'fl:event', event: event });
-      if (p && p.catch) p.catch(() => {});
-    } catch (e) { /* extension was reloaded */ }
+    let p;
+    try { p = Promise.resolve(chrome.runtime.sendMessage({ type: 'fl:event', event: event })); } catch (e) { return; /* extension was reloaded */ }
+    p.then((reply) => { if (reply && reply.ok && reply.id != null) maybeAsk(reply.id); }).catch(() => {});
+  }
+
+  // ---------- Check-in questions (off by default) ----------
+  // Two taps about the video just watched: how it felt (1 to 5) and whether it looked AI-made.
+  let checkin = null, checkinTimer = null, lastAsked = 0;
+  function closeCheckin() {
+    clearTimeout(checkinTimer);
+    if (checkin) { checkin.remove(); checkin = null; }
+  }
+  function maybeAsk(id) {
+    if (!active || !asking || checkin || document.visibilityState !== 'visible') return;
+    if (Date.now() - lastAsked < ASK_GAP_MS || Math.random() >= ASK_CHANCE) return;
+    lastAsked = Date.now();
+    checkin = document.createElement('div');
+    const shadow = checkin.attachShadow({ mode: 'closed' });
+    shadow.innerHTML =
+      '<style>' +
+      '.box{position:fixed;right:14px;bottom:' + (collecting ? 170 : 14) + 'px;z-index:2147483647;width:240px;font:600 13px system-ui,-apple-system,sans-serif;' +
+      'color:#fff;background:#10151b;border-radius:16px;padding:12px;box-shadow:0 8px 26px rgba(0,0,0,.4)}' +
+      '.t{margin-bottom:10px;line-height:1.35}.s{font-weight:500;opacity:.75;font-size:11px;margin-top:6px}' +
+      '.row{display:flex;gap:6px}button{flex:1;border:0;border-radius:10px;padding:9px 0;font:700 13px system-ui;cursor:pointer;color:#fff;background:#2b3440}' +
+      'button:hover{background:#3987e5}.skip{margin-top:8px;width:100%;background:transparent;opacity:.7;font-weight:500}' +
+      '</style><div class="box"><div class="t"></div><div class="row"></div><div class="s"></div><button class="skip" type="button">Skip</button></div>';
+    const q = shadow.querySelector('.t'), row = shadow.querySelector('.row'), hint = shadow.querySelector('.s');
+    const ask = (text, small, choices, done) => {
+      q.textContent = text;
+      hint.textContent = small;
+      row.textContent = '';
+      choices.forEach((c) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = c[0];
+        b.addEventListener('click', (e) => { e.stopPropagation(); done(c[1]); });
+        row.appendChild(b);
+      });
+    };
+    shadow.querySelector('.skip').addEventListener('click', (e) => { e.stopPropagation(); closeCheckin(); });
+    ask('The video you just watched: how do you feel after it?', '1 = very bad, 5 = very good',
+      [['1', 1], ['2', 2], ['3', 3], ['4', 4], ['5', 5]], (mood) => {
+        ask('Do you think that video was made by AI?', '', [['Yes, AI', true], ['No, real', false]], (guessedAI) => {
+          try {
+            const sent = chrome.runtime.sendMessage({ type: 'fl:checkin', id: id, checkin: { mood: mood, guessedAI: guessedAI } });
+            if (sent && sent.catch) sent.catch(() => {});
+          } catch (e) { /* extension was reloaded */ }
+          closeCheckin();
+        });
+      });
+    document.documentElement.appendChild(checkin);
+    checkinTimer = setTimeout(closeCheckin, 25000);   // never stays in the way
   }
   window.addEventListener('pagehide', () => { Array.from(views.keys()).forEach(finish); });
 

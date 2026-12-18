@@ -115,6 +115,7 @@
     FL.store.clear();               // deletes the recorded videos (memory and database)
     FL.examples.setOn(false);       // and switches example collection off and deletes the examples
     FL.detector.setOn(false);       // and the on-device detector
+    FL.checkins.setOn(false);       // and the check-in questions
     FL.examples.clear();
     FL.store.tracking = true;
     state.session = null;
@@ -152,6 +153,8 @@
       }
       case 'export-pdf': closeExportMenu(); FL.exporter.pdf(state.range); break;
       case 'export-xlsx': closeExportMenu(); FL.exporter.xlsx(state.range); break;
+      case 'export-json': closeExportMenu(); FL.exporter.json(state.range); break;
+      case 'export-html': closeExportMenu(); FL.exporter.html(state.range); break;
       case 'export-mirror': closeExportMenu(); FL.exporter.mirror(); break;
       case 'range': state.range = value; refresh(true); break;
       case 'live': toggleLive(); break;
@@ -163,10 +166,17 @@
         syncTracker();
         refresh();
         break;
+      case 'detector-on': FL.detector.setOn(true).then(() => refresh()); break;
       case 'detector-toggle': {
         const on = el.getAttribute('aria-checked') !== 'true';
         el.setAttribute('aria-checked', String(on));
         FL.detector.setOn(on);
+        break;
+      }
+      case 'checkins-toggle': {
+        const on = el.getAttribute('aria-checked') !== 'true';
+        el.setAttribute('aria-checked', String(on));
+        FL.checkins.setOn(on);
         break;
       }
       case 'examples-toggle': {

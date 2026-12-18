@@ -16,7 +16,16 @@
   FL.detector = {
     available: () => FL.env.isExtension,
     isOn: () => (FL.env.isExtension ? chrome.storage.local.get('fl_detector').then((r) => !!(r.fl_detector && r.fl_detector.enabled)) : Promise.resolve(false)),
-    setOn: (on) => (FL.env.isExtension ? chrome.storage.local.set({ fl_detector: { enabled: !!on } }) : Promise.resolve()),
+    setOn: (on) => (FL.env.isExtension ? chrome.storage.local.set({ fl_detector: { enabled: !!on }, fl_diag: null }) : Promise.resolve()),
+    // Did the last check work? { ok, error, at } or null.
+    lastResult: () => (FL.env.isExtension ? chrome.storage.local.get('fl_diag').then((r) => r.fl_diag || null) : Promise.resolve(null)),
+  };
+
+  // The check-in questions switch. Off by default.
+  FL.checkins = {
+    available: () => FL.env.isExtension,
+    isOn: () => (FL.env.isExtension ? chrome.storage.local.get('fl_checkins').then((r) => !!(r.fl_checkins && r.fl_checkins.enabled)) : Promise.resolve(false)),
+    setOn: (on) => (FL.env.isExtension ? chrome.storage.local.set({ fl_checkins: { enabled: !!on } }) : Promise.resolve()),
   };
 
   FL.examples = {

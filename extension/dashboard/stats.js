@@ -60,17 +60,23 @@
   function compute(list) {
     const ai = list.filter((e) => e.label === 'ai');
     const real = list.filter((e) => e.label === 'real');
+    // "AI share" and every AI-against-normal number use only videos the detector judged.
+    const judged = ai.length + real.length;
+    const unsure = list.filter((e) => e.label === 'unsure').length;
     // How the student's guess compared with the detector's label.
     const guess = { aiAsAi: 0, aiAsReal: 0, realAsAi: 0, realAsReal: 0, n: 0 };
     list.forEach((e) => {
       if (!e.checkin) return;
       guess.n++;
       if (e.label === 'ai') e.checkin.guessedAI ? guess.aiAsAi++ : guess.aiAsReal++;
-      else e.checkin.guessedAI ? guess.realAsAi++ : guess.realAsReal++;
+      else if (e.label === 'real') e.checkin.guessedAI ? guess.realAsAi++ : guess.realAsReal++;
     });
     return {
       n: list.length,
-      share: list.length ? ai.length / list.length : null,
+      judged: judged,
+      unsure: unsure,
+      unknown: list.length - judged - unsure,
+      share: judged ? ai.length / judged : null,
       ai: side(ai),
       real: side(real),
       guess: guess,
@@ -84,7 +90,7 @@
       const nowH = new Date(win.now).getHours();
       for (let h = 0; h <= nowH; h++) {
         const label = String(h).padStart(2, '0') + ':00';
-        out.push({ label: label, tip: 'Today, ' + label, ai: 0, real: 0, events: [] });
+        out.push({ label: label, tip: 'Today, ' + label, ai: 0, real: 0, unsure: 0, unknown: 0, events: [] });
       }
       list.forEach((e) => { const b = out[new Date(e.ts).getHours()]; if (b) { b[e.label]++; b.events.push(e); } });
     } else {
@@ -95,6 +101,8 @@
           tip: d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }),
           ai: 0,
           real: 0,
+          unsure: 0,
+          unknown: 0,
           events: [],
         });
       }
@@ -103,7 +111,12 @@
         if (out[i]) { out[i][e.label]++; out[i].events.push(e); }
       });
     }
-    out.forEach((b) => { b.total = b.ai + b.real; b.share = b.total ? b.ai / b.total : null; });
+    out.forEach((b) => {
+      b.judged = b.ai + b.real;
+      b.other = b.unsure + b.unknown;
+      b.total = b.judged + b.other;
+      b.share = b.judged ? b.ai / b.judged : null;
+    });
     return out;
   }
 
@@ -167,6 +180,7 @@
     const counts = { ai: [0, 0, 0, 0, 0], real: [0, 0, 0, 0, 0] };
     const totals = { ai: 0, real: 0 };
     list.forEach((e) => {
+      if (!counts[e.label]) return;
       let i = BIN_EDGES.findIndex((edge) => e.watchSec < edge);
       if (i === -1) i = 4;
       counts[e.label][i]++;
@@ -180,7 +194,7 @@
     const counts = { ai: [0, 0, 0, 0, 0], real: [0, 0, 0, 0, 0] };
     const totals = { ai: 0, real: 0 };
     list.forEach((e) => {
-      if (!e.checkin) return;
+      if (!e.checkin || !counts[e.label]) return;
       counts[e.label][e.checkin.mood - 1]++;
       totals[e.label]++;
     });
@@ -194,8 +208,11 @@
     if (cur.n < 10) {
       return [{ icon: 'info', html: 'Not enough videos in this period yet. Browse a little more, or pick a longer period.' }];
     }
-    let line = 'AI videos made up <b>' + fmt.pct(cur.share) + '</b> of what you watched (' + cur.ai.n + ' of ' + cur.n + ').';
-    if (prev.n >= 20) {
+    if (cur.judged < 10) {
+      return [{ icon: 'info', html: 'Only <b>' + cur.judged + '</b> of ' + cur.n + ' videos have an AI or normal label, which is too few to compare. Keep watching with the detector switched on.' }];
+    }
+    let line = 'AI videos made up <b>' + fmt.pct(cur.share) + '</b> of the videos that could be judged (' + cur.ai.n + ' of ' + cur.judged + ').';
+    if (prev.judged >= 20) {
       const diff = Math.round((cur.share - prev.share) * 100);
       if (Math.abs(diff) >= 1) line += ' That is ' + Math.abs(diff) + ' points ' + (diff > 0 ? 'more' : 'less') + ' than ' + win.prevName + '.';
     }
@@ -237,6 +254,8 @@
     return out;
   }
 
+  const LABEL_NAMES = { ai: 'Likely AI', real: 'Likely real', unsure: 'Not sure', unknown: 'Not judged' };
+  FL.labelName = (label) => LABEL_NAMES[label] || 'Not judged';
   FL.fmt = fmt;
   FL.stats = {
     DOW: DOW,

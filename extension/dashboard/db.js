@@ -30,6 +30,15 @@
   root.FLDB = {
     add: (event) => run('readwrite', (store) => store.add(event)),
     all: () => run('readonly', (store) => store.getAll()),
+    // Adds fields to one stored video (used for the check-in answer). Resolves true if the video was still there.
+    patch: (id, fields) => {
+      let found = false;
+      return run('readwrite', (store) => {
+        const get = store.get(id);
+        get.onsuccess = () => { if (get.result) { found = true; store.put(Object.assign(get.result, fields)); } };
+        return null;
+      }).then(() => found);
+    },
     clear: () => run('readwrite', (store) => store.clear()),
   };
 })(typeof self !== 'undefined' ? self : window);

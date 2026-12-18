@@ -106,6 +106,14 @@
 
   FL.demo = { generate: generate, liveEvent: liveEvent };
 
+  // Older recordings used made-up "placeholder" labels and a separate "uncertain" flag. Read them honestly:
+  // a placeholder label is no label at all, and an uncertain one is "not sure".
+  FL.normalise = function (e) {
+    if (e.labelSource === 'placeholder' || e.labelSource === 'none') return Object.assign({}, e, { label: 'unknown', confidence: null, labelSource: 'none' });
+    if (e.uncertain && e.label !== 'unknown') return Object.assign({}, e, { label: 'unsure' });
+    return e;
+  };
+
   // Are we running as the real Chrome extension, or as a plain web page (the demo)?
   FL.env = { isExtension: typeof chrome !== 'undefined' && !!(chrome.runtime && chrome.runtime.id) };
 
@@ -119,7 +127,7 @@
     init: function () { if (this.isDemo) this.events = generate(70, Date.now()); },
     load: function () {
       if (this.isDemo) { this.init(); return Promise.resolve(); }
-      return FLDB.all().then((rows) => { this.events = rows; }).catch(() => { this.events = []; });
+      return FLDB.all().then((rows) => { this.events = rows.map(FL.normalise); }).catch(() => { this.events = []; });
     },
     add: function (e) { if (this.tracking) this.events.push(e); },
     clear: function () {
