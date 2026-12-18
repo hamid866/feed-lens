@@ -30,6 +30,8 @@
 .fv-play { position: absolute; right: 10px; top: 10px; width: 30px; height: 30px; border-radius: 50%; background: rgba(0, 0, 0, 0.55); display: grid; place-items: center; font-size: 12px; }
 .fv-chip { position: absolute; left: 10px; bottom: 10px; background: rgba(0, 0, 0, 0.68); border-radius: 99px; padding: 4px 11px; font-size: 12px; font-weight: 700; }
 .fv-warning { padding: 9px 12px; font-size: 12px; font-weight: 700; background: color-mix(in srgb, var(--ai) 18%, var(--surface)); border-bottom: 1px solid var(--ai); }
+.fv-link { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 11px 12px; border-bottom: 1px solid var(--border); color: var(--real); font-size: 13px; font-weight: 700; text-decoration: none; }
+.fv-link small { color: var(--text-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fv-actions { display: flex; gap: 14px; padding: 10px 12px 6px; }
 .fv-action { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; display: inline-flex; }
 span.fv-action { cursor: default; }

@@ -57,6 +57,19 @@
     return box;
   }
 
+  // The bar under the picture that leads to the post's link. The study app counts taps through data-link.
+  function linkBar(post) {
+    if (!/^https?:\/\//i.test(post.link || '')) return null;
+    let host = '';
+    try { host = new URL(post.link).hostname.replace(/^www\./, ''); } catch (e) { return null; }
+    const a = el('a', 'fv-link', el('span', null, post.link_text || 'Learn more'), el('small', null, host + ' ›'));
+    a.href = post.link;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.setAttribute('data-link', '');
+    return a;
+  }
+
   function postNode(row, number, labels, marks) {
     const post = row.post;
     let liked = false;
@@ -88,6 +101,7 @@
     const node = el('article', 'fv-post' + (marks && row.injected ? ' fv-injected' : ''),
       el('header', null, avatar(post.handle), el('div', 'fv-who', el('b', null, post.handle), row.label === 'sponsored' ? el('small', null, labels.sponsored) : null), el('span', 'fv-dots', '⋯')),
       pic,
+      linkBar(post),
       row.label === 'disputed' ? el('div', 'fv-warning', '⚠ ' + labels.disputed) : null,
       el('div', 'fv-actions', heart, bubble, el('span', 'fv-action', icon('share')), el('span', 'fv-action fv-save', icon('save'))),
       likes,
