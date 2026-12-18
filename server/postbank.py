@@ -11,7 +11,8 @@ import secrets
 import time
 from urllib.parse import urlsplit
 
-TOPICS = ['fitness', 'food', 'travel', 'music', 'football', 'gaming', 'memes', 'tech', 'fashion', 'art', 'pets', 'news']
+TOPICS = ['fitness', 'food', 'travel', 'music', 'football', 'gaming', 'memes', 'tech', 'fashion', 'art', 'pets', 'news',
+          'dating', 'knitting', 'cooking', 'kittens', 'makeup']      # narrow interests, asked for by the supervisor
 KINDS = ['photo', 'video']
 COLLECTIONS = ['everyday', 'campaign']
 HANDLE_RE = re.compile(r'^[a-z0-9._]{2,30}$')
@@ -68,6 +69,21 @@ EXTRA = {
 }
 
 
+# Starter posts for the topics added later: account word, then captions.
+NARROW = {
+    'dating': ['dates', 'First date was a walk and two coffees. Three hours gone.', 'What is your best low-budget date idea?', 'Practised saying hello in the mirror. It still came out strange.', 'He remembered how I take my tea. Noted.',
+               'Is a voice note on day two too much?', 'Cooked for someone new tonight. Only burnt the rice a little.', 'Deleted the app, met someone at the library.', 'Green flag: they ask a second question.'],
+    'knitting': ['stitches', 'Row 40 and I have only now seen the mistake in row 3.', 'My first sock! The second one is a problem for future me.', 'Which blue for the scarf?', 'Knitting on the train is the best part of my day.',
+                 'Blanket progress: month four.', 'Learned cables this weekend and I feel unstoppable.', 'The yarn basket is full. I bought more anyway.', 'Frogged the whole sweater. It is fine. I am fine.'],
+    'cooking': ['castiron', 'Sunday eggs slide right off the pan now.', 'Rescued a rusty skillet from the attic. Look at it now.', 'Cornbread with crispy edges, straight from the iron.', 'Soap on cast iron: where do you stand?',
+                'Seasoned it three times. Black and shiny.', 'Deep pan pizza, crust like a biscuit.', 'One pan, stove to oven, done.', 'My grandmother used this pot and now I do.'],
+    'kittens': ['whiskers', 'She fell asleep inside my shoe.', 'Day one home: hid under the sofa. Day two: owns the sofa.', 'Tiny paws on the keyboard again.', 'He has discovered the curtains.',
+                'Name suggestions? She is orange and very loud.', 'Two kittens, one sunbeam.', 'The toy cost money. The box was free. Guess.', 'Bottle feeding at 3 a.m. Worth it.'],
+    'makeup': ['glow', 'Five-minute face for early lectures.', 'This brush changed how my blush looks.', 'Winged liner: left eye perfect, right eye another story.', 'Which lip colour, one or two?',
+               'Using up everything before buying anything new.', 'Sunscreen first. Always.', 'Tried no foundation this week and liked it.', 'Cleaned all my brushes and the water was alarming.'],
+}
+
+
 class Invalid(ValueError):
     """A problem the researcher can fix. The message is shown on the page."""
 
@@ -118,11 +134,12 @@ class PostBank:
         if not seeded:
             self._seed()
         self._upgrade()
+        self._add_narrow()
 
     def _seed(self):
         """Fills an empty bank once. Deleted posts stay deleted after a restart."""
         posts = []
-        for t, (topic, values) in enumerate((k, EVERYDAY[k]) for k in TOPICS):
+        for t, (topic, values) in enumerate(EVERYDAY.items()):
             noun, lines = values[0], values[1:]
             for i, caption in enumerate(lines):
                 posts.append({'handle': FIRST_NAMES[(t * 3 + i) % len(FIRST_NAMES)] + '.' + noun, 'caption': caption, 'topic': topic,
@@ -150,12 +167,25 @@ class PostBank:
                 stored['tricks'] = found
                 with self.lock:
                     self.db.execute('UPDATE posts SET json=? WHERE id=?', (json.dumps(stored, separators=(',', ':')), pid))
-        for t, topic in enumerate(TOPICS):
+        for t, topic in enumerate(EXTRA):
             for i, caption in enumerate(EXTRA[topic]):
                 self.save({'handle': FIRST_NAMES[(t * 3 + i + 5) % len(FIRST_NAMES)] + '.' + EVERYDAY[topic][0], 'caption': caption, 'topic': topic,
                            'kind': 'video' if i % 2 else 'photo', 'likes': 120 + (t * 613 + i * 1013) % 7000}, created=time.time() - 3600 + t * 4 + i)
         with self.lock:
             self.db.execute("INSERT INTO bank_info(key, value) VALUES('v2', '1')")
+
+    def _add_narrow(self):
+        """Once: starter posts for the narrow topics. Deleted posts stay deleted after a restart."""
+        with self.lock:
+            if self.db.execute("SELECT 1 FROM bank_info WHERE key='v3'").fetchone():
+                return
+        start = time.time() - 100
+        for t, (topic, values) in enumerate(NARROW.items()):
+            for i, caption in enumerate(values[1:]):
+                self.save({'handle': FIRST_NAMES[(t * 5 + i) % len(FIRST_NAMES)] + '.' + values[0], 'caption': caption, 'topic': topic,
+                           'kind': 'video' if i % 2 else 'photo', 'likes': 90 + (t * 881 + i * 577) % 6000}, created=start + t * 8 + i)
+        with self.lock:
+            self.db.execute("INSERT INTO bank_info(key, value) VALUES('v3', '1')")
 
     def list(self):
         with self.lock:

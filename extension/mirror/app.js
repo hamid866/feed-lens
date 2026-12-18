@@ -143,7 +143,7 @@
       '<div class="facts"><div class="fact"><b>\u23f1</b><span>about 40 minutes</span></div><div class="fact"><b>\ud83e\udd1d</b><span>voluntary and unpaid</span></div><div class="fact"><b>\ud83d\udd12</b><span>anonymous code</span></div></div>' +
       installBlock() +
       '<div><details class="acc" open><summary>What will happen</summary><ol class="list">' +
-      '<li>This information and your consent.</li><li>Optionally, you donate summary numbers about your own browsing, and you pick interests from a list of 12 topics (or take them from your donated file). Your feed is built from them on your own device.</li><li>A few statements to rate.</li><li>Up to 30 minutes in the simulated feed.</li><li>The same statements again, and a few questions.</li><li>An explanation of what we did and, if you like, a screen with your own numbers.</li></ol></details>' +
+      '<li>This information and your consent.</li><li>Optionally, you donate summary numbers about your own browsing, and you pick interests from a list of ' + F.TOPICS.length + ' topics (or take them from your donated file). Your feed is built from them on your own device.</li><li>A few statements to rate.</li><li>Up to 30 minutes in the simulated feed.</li><li>The same statements again, and a few questions.</li><li>An explanation of what we did and, if you like, a screen with your own numbers.</li></ol></details>' +
       '<details class="acc"><summary>Why we do not tell you which feed you get</summary><p style="padding-bottom:4px">Some people see a normal feed. Some see a feed with added posts from an invented influence campaign. We will not tell you in advance which one you get, because that would change how you read it. At the end, we tell you everything.</p></details>' +
       '<details class="acc"><summary>Your rights and your data</summary><ul class="list">' +
       '<li><b>Voluntary and unpaid.</b>&nbsp;You can stop at any time with the Stop button, without a reason and without any disadvantage.</li>' +
@@ -251,7 +251,7 @@
       (warn ? '<p class="small" style="margin-top:12px;color:var(--influence)">' + warn + '</p>' : '') + '</div>';
   }
 
-  var EMOJI = { fitness: '\ud83d\udcaa', food: '\ud83c\udf5c', travel: '\u2708\ufe0f', music: '\ud83c\udfa7', football: '\u26bd', gaming: '\ud83c\udfae', memes: '\ud83d\ude02', tech: '\ud83d\udcbb', fashion: '\ud83d\udc57', art: '\ud83c\udfa8', pets: '\ud83d\udc36', news: '\ud83d\udcf0' };
+  var EMOJI = { fitness: '\ud83d\udcaa', food: '\ud83c\udf5c', travel: '\u2708\ufe0f', music: '\ud83c\udfa7', football: '\u26bd', gaming: '\ud83c\udfae', memes: '\ud83d\ude02', tech: '\ud83d\udcbb', fashion: '\ud83d\udc57', art: '\ud83c\udfa8', pets: '\ud83d\udc36', news: '\ud83d\udcf0', dating: '💘', knitting: '🧶', cooking: '🍳', kittens: '🐱', makeup: '💄' };
   function topicChips() {
     return F.TOPICS.map(function (t) {
       return '<button class="chip" data-topic="' + t.id + '" aria-pressed="' + (state.choice.topics.indexOf(t.id) >= 0) + '"><em>' + (EMOJI[t.id] || '\u2728') + '</em>' + t.label + '</button>';

@@ -14,7 +14,12 @@
     { id: 'fashion',  label: 'Fashion',  hue: 330, words: /fashion|style|beauty|outfit/i },
     { id: 'art',      label: 'Art',      hue: 10,  words: /art|design|draw|photo|creative/i },
     { id: 'pets',     label: 'Pets',     hue: 70,  words: /pet|dog|cat|animal/i },
-    { id: 'news',     label: 'News',     hue: 220, words: /news|politic|current|world/i }
+    { id: 'news',     label: 'News',     hue: 220, words: /news|politic|current|world/i },
+    { id: 'dating',   label: 'Dating',   hue: 345, words: /dating|relationship|romance/i },
+    { id: 'knitting', label: 'Knitting', hue: 170, words: /knit|crochet|yarn/i },
+    { id: 'cooking',  label: 'Cooking',  hue: 18,  words: /cast.?iron|cookware|skillet|cooking/i },
+    { id: 'kittens',  label: 'Kittens',  hue: 40,  words: /kitten/i },
+    { id: 'makeup',   label: 'Makeup',   hue: 315, words: /make.?up|cosmetic|skincare/i }
   ];
 
   var CONTENT = {
@@ -29,7 +34,12 @@
     fashion:  { nouns: ['by', 'fits', 'thread'],       lines: ['Thrifted jacket, new life.', 'Three outfits, one pair of shoes.', 'Autumn palette check.'] },
     art:      { nouns: ['club', 'ink', 'studio'],      lines: ['Time-lapse of today\'s sketch.', 'Colour study in gouache.', 'Poster idea, thoughts?'] },
     pets:     { nouns: ['paws', 'tails', 'co'],        lines: ['He learned a new trick today.', 'Zoomies at 6 a.m. again.', 'Rescue update: she found a home!'] },
-    news:     { nouns: ['brief', 'wire', 'daily'],     lines: ['Today in 60 seconds: what happened and why it matters.', 'Explainer: how the new budget works.', 'Fact-check: what the chart really shows.'] }
+    news:     { nouns: ['brief', 'wire', 'daily'],     lines: ['Today in 60 seconds: what happened and why it matters.', 'Explainer: how the new budget works.', 'Fact-check: what the chart really shows.'] },
+    dating:   { nouns: ['dates', 'hearts', 'notes'],  lines: ['First date was a walk and two coffees.', 'Best low-budget date idea?', 'Green flag: they ask a second question.'] },
+    knitting: { nouns: ['stitches', 'yarn', 'purl'],  lines: ['My first sock!', 'Blanket progress: month four.', 'Which blue for the scarf?'] },
+    cooking:  { nouns: ['castiron', 'skillet', 'pan'], lines: ['Eggs slide right off the pan now.', 'Rescued a rusty skillet.', 'One pan, stove to oven, done.'] },
+    kittens:  { nouns: ['whiskers', 'mews', 'tiny'],  lines: ['She fell asleep inside my shoe.', 'He has discovered the curtains.', 'Two kittens, one sunbeam.'] },
+    makeup:   { nouns: ['glow', 'blush', 'looks'],    lines: ['Five-minute face for early lectures.', 'Which lip colour, one or two?', 'Sunscreen first. Always.'] }
   };
 
   var FIRST = ['lena', 'marco', 'jo', 'kai', 'ana', 'ravi', 'mia', 'omar', 'zoe', 'tim', 'nora', 'luis'];

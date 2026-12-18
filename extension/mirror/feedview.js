@@ -13,8 +13,8 @@
     play: '<rect x="3" y="4" width="18" height="16" rx="4"/><path d="m10 9 5 3-5 3z"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
   };
-  const TOPIC_PICTURES = { fitness: '💪', food: '🍜', travel: '🏔️', music: '🎧', football: '⚽', gaming: '🎮', memes: '😂', tech: '💻', fashion: '🧥', art: '🎨', pets: '🐶', news: '📰' };
-  const HUES = { fitness: 150, food: 28, travel: 205, music: 285, football: 120, gaming: 255, memes: 48, tech: 190, fashion: 330, art: 10, pets: 70, news: 220 };
+  const TOPIC_PICTURES = { fitness: '💪', food: '🍜', travel: '🏔️', music: '🎧', football: '⚽', gaming: '🎮', memes: '😂', tech: '💻', fashion: '🧥', art: '🎨', pets: '🐶', news: '📰', dating: '💘', knitting: '🧶', cooking: '🍳', kittens: '🐱', makeup: '💄' };
+  const HUES = { fitness: 150, food: 28, travel: 205, music: 285, football: 120, gaming: 255, memes: 48, tech: 190, fashion: 330, art: 10, pets: 70, news: 220, dating: 345, knitting: 170, cooking: 18, kittens: 40, makeup: 315 };
 
   function el(tag, cls, ...children) {
     const node = document.createElement(tag);
