@@ -5,7 +5,8 @@ What it does (and why it is built this way, see the ethics application, part C a
   * serves the Mirror pages,
   * checks that a participant is a university student: university email address + one-time code,
   * hands out a random session token. The token is NOT linked to the email address,
-  * draws the study group in blocks of four (2 control, 2 influence), so the groups stay balanced,
+  * draws the group of the published study in balanced blocks (with two groups: blocks of four) and sends that
+    group's design; without a published study it draws control or influence as before,
   * stores each finished session under the random participant code only,
   * closes registration when MIRROR_MAX_COMPLETE sessions are complete,
   * has a researcher page (/researcher/) for the post bank, protected by a researcher key.
@@ -33,9 +34,10 @@ import time
 from email.message import EmailMessage
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 import postbank
+import results
 import studies
 
 HERE = Path(__file__).resolve().parent
@@ -79,12 +81,21 @@ CREATE TABLE IF NOT EXISTS results (code TEXT PRIMARY KEY, grp TEXT, created REA
 ''')
 os.chmod(DATA_DIR / 'mirror.db', 0o600)
 
-# The researcher key opens the researcher page. It is made once and lives in the data folder.
+if 'study' not in [c[1] for c in DB.execute('PRAGMA table_info(tokens)')]:
+    DB.execute('ALTER TABLE tokens ADD COLUMN study TEXT')
+
+# The researcher key opens the researcher page. A random one is made at first start and lives in the data folder;
+# set_key.py replaces it with your own password (no restart needed, the file is read each time).
 _key_file = DATA_DIR / 'researcher.key'
 if not _key_file.exists():
     _key_file.write_text(secrets.token_urlsafe(18))
     os.chmod(_key_file, 0o600)
-RESEARCHER_KEY = _key_file.read_text().strip()
+
+
+def researcher_key():
+    return _key_file.read_text().strip()
+
+
 BANK = postbank.PostBank(DB, DB_LOCK, DATA_DIR)
 STUDIES = studies.Studies(DB, DB_LOCK, BANK)
 
@@ -224,7 +235,8 @@ class Handler(BaseHTTPRequestHandler):
     def _is_researcher(self):
         """True with the right key. Wrong keys are limited to 10 per hour from one address."""
         given = self.headers.get('X-Researcher-Key', '')
-        if hmac.compare_digest(given.encode('utf-8'), RESEARCHER_KEY.encode('utf-8')):
+        key = researcher_key()
+        if key and hmac.compare_digest(given.encode('utf-8'), key.encode('utf-8')):
             return True
         if given and too_many(IP_RATE, 'r' + self._ip_key(), 10, 3600):
             print('[warning] many wrong researcher keys', flush=True)
@@ -264,6 +276,15 @@ class Handler(BaseHTTPRequestHandler):
             if self._locked_out() or not self._is_researcher():
                 return self._json(401, {'error': 'The researcher key is not right.'})
             return self._json(200, {'ok': True, 'studies': STUDIES.list(), 'modes': studies.MODES, 'labels': studies.LABELS})
+        if path in ('/api/researcher/results', '/api/researcher/export'):
+            if self._locked_out() or not self._is_researcher():
+                return self._json(401, {'error': 'The researcher key is not right.'})
+            query = parse_qs(urlparse(self.path).query)
+            study = query.get('study', [''])[0][:20]
+            if path.endswith('results'):
+                return self._json(200, dict(results.summary(DB, DB_LOCK, STUDIES, study), ok=True))
+            name, text = results.export(DB, DB_LOCK, STUDIES, study, query.get('kind', ['participants'])[0])
+            return self._send(200, text, 'text/csv; charset=utf-8', {'Content-Disposition': 'attachment; filename="%s"' % name})
         if path.startswith('/api/'):
             return self._json(404, {'error': 'not found'})
         if path.startswith('/media/') and path.endswith('.jpg'):
@@ -308,12 +329,20 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             return self._json(400, {'error': 'Bad request, or the picture is too large.'})
         try:
+            locked = 'A study is published, so the posts it can show are locked. Unpublish it first (Study screen).'
             if path == '/api/researcher/posts':
+                pid = str(data.get('id') or '')
+                old = BANK.get(pid) if pid else None
+                if STUDIES.post_locked(pid, [data.get('collection', 'everyday'), (old or {}).get('collection')]):
+                    return self._json(400, {'error': locked})
                 return self._json(200, {'ok': True, 'id': BANK.save(data)})
             if path == '/api/researcher/posts/delete':
                 used = STUDIES.using(str(data.get('id')))
                 if used:
                     return self._json(400, {'error': 'This post is injected in: %s. Remove it from the study first.' % ', '.join(used)})
+                old = BANK.get(str(data.get('id'))) or {}
+                if STUDIES.post_locked(str(data.get('id')), [old.get('collection')]):
+                    return self._json(400, {'error': locked})
                 BANK.delete(data.get('id'))
                 return self._json(200, {'ok': True})
             if path == '/api/researcher/studies':
@@ -324,9 +353,10 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/researcher/studies/delete':
                 STUDIES.delete(data.get('id'))
                 return self._json(200, {'ok': True})
-            if path == '/api/researcher/studies/preview':
-                feed = STUDIES.preview(data.get('study') or {}, data.get('group'), data.get('interests'), str(data.get('seed', '1'))[:20])
-                return self._json(200, {'ok': True, 'feed': feed})
+            if path == '/api/researcher/results/delete':
+                if results.delete(DB, DB_LOCK, data.get('code')):
+                    return self._json(200, {'ok': True})
+                return self._json(400, {'error': 'There is no session with this code.'})
             if path == '/api/researcher/images':
                 return self._json(200, {'ok': True, 'image': BANK.add_image(data.get('data'))})
         except postbank.Invalid as exc:
@@ -381,6 +411,12 @@ class Handler(BaseHTTPRequestHandler):
         th = self._token_hash()
         if not th:
             return self._json(401, {'error': 'Please log in again.'})
+        got = STUDIES.assign(th)
+        if got:
+            study, group = got
+            with DB_LOCK:
+                DB.execute('UPDATE tokens SET grp=?, study=? WHERE token_hash=?', (group, study['id'], th))
+            return self._json(200, dict(STUDIES.design(study, group), ok=True, group=group))
         return self._json(200, {'ok': True, 'group': draw_group(th)})
 
     def submit(self, data):
@@ -389,12 +425,15 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(401, {'error': 'Please log in again.'})
         code = str(data.get('participant_code', ''))
         grp = data.get('group')
-        if data.get('schema') != 'mirror-result/1' or not CODE_RE.match(code) or grp not in ('control', 'influence'):
+        if data.get('schema') != 'mirror-result/1' or not CODE_RE.match(code) or not isinstance(grp, str) or not grp:
             return self._json(400, {'error': 'Invalid result.'})
         with DB_LOCK:
-            row = DB.execute('SELECT grp FROM tokens WHERE token_hash=?', (th,)).fetchone()
+            row = DB.execute('SELECT grp, study FROM tokens WHERE token_hash=?', (th,)).fetchone()
             if not row or row[0] != grp:
                 return self._json(400, {'error': 'Group does not match.'})
+            data.pop('study', None)
+            if row[1]:
+                data['study'] = row[1]          # set by the server, not by the page
             try:
                 DB.execute('BEGIN IMMEDIATE')
                 DB.execute('INSERT INTO results(code, grp, created, json) VALUES(?,?,?,?)', (code, grp, time.time(), json.dumps(data, separators=(',', ':'))))

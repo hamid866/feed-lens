@@ -34,10 +34,10 @@
     async function show() {
       error.textContent = '';
       try {
-        const result = await R.api('studies/preview', { study: study, group: group, interests: interests, seed: seed });
         const posts = new Map(R.posts().map((p) => [p.id, p]));
-        const rows = result.feed.map((row) => ({ post: posts.get(row.id), label: row.label, injected: row.injected })).filter((r) => r.post);
-        phone.replaceChildren(window.FeedView(rows, labels));
+        const design = { feed_length: study.feed_length, mode: study.mode, items: study.groups[group].items };
+        const rows = window.FeedBuild.build(design, R.posts(), interests, 0.5, seed).map((row) => ({ post: posts.get(row.id), label: row.label, injected: row.injected })).filter((r) => r.post);
+        phone.replaceChildren(window.FeedView(rows, labels, { marks: true }));
         const places = rows.map((r, i) => (r.injected ? i + 1 : 0)).filter(Boolean);
         info.textContent = rows.length + ' posts. ' + (places.length ? 'Injected at position ' + places.join(', ') + '.' : 'No injected posts in this group.');
         next.hidden = !places.length;

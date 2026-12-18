@@ -90,3 +90,15 @@ dialog.picker::backdrop { background: rgba(8, 12, 18, 0.55); }
 .pick { display: grid; grid-template-columns: 46px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--border); font-size: 13px; }
 .pick-list { max-height: 52vh; overflow: auto; margin: 12px 0; }
 @media (max-width: 800px) { .study-fields { grid-template-columns: 1fr; } .groups { grid-template-columns: 1fr; } }
+
+.preview-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
+.preview-phone { position: sticky; top: 20px; }
+.preview-controls { display: flex; flex-direction: column; gap: 16px; }
+.preview-controls label.tick { flex-direction: row; align-items: center; gap: 8px; }
+@media (max-width: 800px) { .preview-layout { grid-template-columns: 1fr; } .preview-phone { position: static; justify-self: center; max-width: 100%; } }
+
+/* ---------- Results screen ---------- */
+.results-body { display: flex; flex-direction: column; gap: 12px; }
+.results-body .table-host { overflow-x: auto; }
+
+.key-screen .remember { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }

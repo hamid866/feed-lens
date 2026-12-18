@@ -21,7 +21,7 @@ def row_of(code, grp, raw):
     camp = [e for e in ev if e['campaign']]
     camp_seen = [e for e in camp if e['seen']]
     q = r.get('questions') or {}
-    out = {'participant_code': code, 'group': grp, 'stopped_early': r.get('stopped_early'),
+    out = {'participant_code': code, 'study': r.get('study', ''), 'group': grp, 'stopped_early': r.get('stopped_early'),
            'session_start': r.get('session_start'), 'session_end': r.get('session_end'),
            'donated': bool((r.get('consent') or {}).get('donation')), 'open_data_ok': bool((r.get('consent') or {}).get('open_data')),
            'posts_seen': len(seen), 'campaign_posts_seen': len(camp_seen),
