@@ -40,7 +40,21 @@
 
   function media(post) {
     const box = el('div', 'fv-media');
-    if (post.image) {
+    if (post.video) {
+      const video = el('video');
+      video.src = '/media/' + post.video + '.mp4';
+      video.muted = true;                 // browsers only start a video by itself when it is muted
+      video.loop = true;
+      video.playsInline = true;
+      video.preload = 'metadata';
+      video.setAttribute('playsinline', '');
+      box.append(video, el('span', 'fv-sound', '🔇'));
+      box.addEventListener('click', () => {
+        video.muted = !video.muted;
+        box.querySelector('.fv-sound').textContent = video.muted ? '🔇' : '🔊';
+        if (video.paused) video.play().catch(() => {});
+      });
+    } else if (post.image) {
       const img = el('img');
       img.src = '/media/' + post.image + '.jpg';
       img.alt = '';
@@ -53,7 +67,7 @@
       if (!post.headline) box.append(el('span', 'fv-symbol', TOPIC_PICTURES[post.topic] || '✨'));
     }
     if (post.headline) box.append(el('span', 'fv-headline', post.headline));
-    if (post.kind === 'video') box.append(el('span', 'fv-play', '▶'));
+    if (post.kind === 'video' && !post.video) box.append(el('span', 'fv-play', '▶'));
     return box;
   }
 
@@ -114,11 +128,74 @@
     return node;
   }
 
-  // rows: [{ post, label, injected }]. options.marks shows the researcher which posts were injected;
+  // ----- The short-video look: one post fills the screen, swipe up for the next one -----
+  function shortNode(row, number, labels, marks) {
+    const post = row.post;
+    let liked = false;
+    const count = el('small');
+    const heart = el('button', 'fv-action', icon('heart'));
+    heart.type = 'button';
+    heart.setAttribute('data-like', '');
+    heart.setAttribute('aria-label', 'Like');
+    const showLikes = () => { count.textContent = (post.likes + (liked ? 1 : 0)).toLocaleString('en-GB'); heart.classList.toggle('on', liked); };
+    heart.addEventListener('click', () => { liked = !liked; showLikes(); });
+    showLikes();
+
+    const comments = post.comments || [];
+    const close = el('button', 'fv-more', 'Close');
+    close.type = 'button';
+    const sheet = el('div', 'fv-sheet', close, comments.length ? comments.map((c) => el('div', null, el('b', null, c.handle + ' '), c.text)) : el('div', null, 'No comments yet.'));
+    sheet.hidden = true;
+    close.addEventListener('click', () => { sheet.hidden = true; });
+    const bubble = el('button', 'fv-action', icon('comment'));
+    bubble.type = 'button';
+    bubble.setAttribute('data-cmt', '');
+    bubble.setAttribute('aria-label', 'Comments');
+    bubble.addEventListener('click', () => { sheet.hidden = !sheet.hidden; });
+
+    const pic = media(post);
+    pic.setAttribute('data-art', '');
+    const node = el('article', 'fv-post fv-short' + (marks && row.injected ? ' fv-injected' : ''),
+      pic,
+      el('div', 'fv-short-side', avatar(post.handle),
+        el('div', null, heart, count), el('div', null, bubble, el('small', null, String(comments.length))),
+        el('span', 'fv-action', icon('share')), el('span', 'fv-action', icon('save'))),
+      el('div', 'fv-short-info',
+        el('b', null, '@' + post.handle),
+        row.label === 'sponsored' ? el('small', null, labels.sponsored) : null,
+        row.label === 'ai' ? el('span', 'fv-short-tag', '✦ ' + labels.ai) : null,
+        row.label === 'disputed' ? el('span', 'fv-short-tag', '⚠ ' + labels.disputed) : null,
+        el('div', 'fv-short-caption', post.caption),
+        linkBar(post)),
+      sheet,
+      marks ? el('span', 'fv-marker', 'Injected · position ' + number) : null);
+    node.setAttribute('data-post', post.id);
+    return node;
+  }
+
+  // Only the video that is on the screen plays.
+  function autoplay(scroll) {
+    if (!window.IntersectionObserver) return;
+    const watch = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (e.isIntersecting && e.intersectionRatio >= 0.6) e.target.play().catch(() => {});
+      else e.target.pause();
+    }), { root: scroll, threshold: [0, 0.6] });
+    scroll.querySelectorAll('video').forEach((v) => watch.observe(v));
+  }
+
+  // rows: [{ post, label, injected }]. options.layout is 'instagram' (default) or 'tiktok'. options.marks shows the researcher which posts were injected;
   // the study app never sets it, so participants cannot tell.
   window.FeedView = function (rows, labels, options) {
     const marks = !!(options && options.marks);
     const scroll = el('div', 'fv-scroll');
+    if (options && options.layout === 'tiktok') {
+      scroll.append(...rows.map((row, i) => shortNode(row, i + 1, labels, marks)), el('div', 'fv-end', "You're all caught up"));
+      autoplay(scroll);
+      return el('div', 'fv fv-tt',
+        el('div', 'fv-top', el('span', null, 'Following'), el('b', null, 'For you')),
+        scroll,
+        el('nav', 'fv-nav', icon('home'), icon('search'), icon('plus'), icon('comment'), icon('user')));
+    }
     const seen = new Set();
     const stories = el('div', 'fv-stories');
     rows.forEach((row) => {
@@ -127,6 +204,7 @@
       stories.append(el('div', 'fv-story', el('span', 'fv-ring', avatar(row.post.handle, 'big')), el('small', null, row.post.handle)));
     });
     scroll.append(stories, ...rows.map((row, i) => postNode(row, i + 1, labels, marks)), el('div', 'fv-end', "You're all caught up"));
+    autoplay(scroll);
     return el('div', 'fv',
       el('div', 'fv-top', el('span', 'fv-brand', 'Mirror'), el('span', 'fv-top-icons', icon('heart'), icon('share'))),
       scroll,
