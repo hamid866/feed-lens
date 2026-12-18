@@ -2,7 +2,7 @@
 // All text from the bank is added with textContent, never as HTML.
 (function () {
   const root = document.getElementById('root');
-  const HUES = { fitness: 150, food: 28, travel: 205, music: 285, football: 120, gaming: 255, memes: 48, tech: 190, fashion: 330, art: 10, pets: 70, news: 220 };
+  const HUES = { fitness: 150, food: 28, travel: 205, music: 285, football: 120, gaming: 255, memes: 48, tech: 190, fashion: 330, art: 10, pets: 70, news: 220, dating: 345, knitting: 170, cooking: 18, kittens: 40, makeup: 315 };
   const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
   const R = (window.Research = window.Research || {});   // shared with study.js
