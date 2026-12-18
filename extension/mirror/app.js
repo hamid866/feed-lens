@@ -7,7 +7,9 @@
   var CONFIG = window.MIRROR_CONFIG || { apiBase: null };
   var SERVER = CONFIG.apiBase !== null && CONFIG.apiBase !== undefined;   // false = test version, nothing is sent
   var back = document.querySelector('.back');
-  if (SERVER && back) back.remove();   // the study server has no dashboard to go back to
+  // Only the extension and the preview server have a dashboard next to this page. The study server and the
+  // phone app do not, so there the button would open an error page.
+  if (back && (SERVER || window.MIRROR_NATIVE)) back.remove();
   var QS = new URLSearchParams(location.search);
   var DEV = QS.get('dev') === '1';
   var SESSION_SECONDS = Number(QS.get('seconds')) > 0 ? Number(QS.get('seconds')) : 30 * 60;
