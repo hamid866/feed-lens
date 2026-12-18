@@ -218,7 +218,7 @@
     var pct = function (v) { return v == null ? '–' : Math.round(v * 100) + '%'; };
     var ai = fl.behaviour.ai, real = fl.behaviour.real;
     var warn = fl.data_origin === 'demo' ? 'This file contains <b>demo data</b>, not real browsing.' :
-      fl.label_source !== 'detector' ? 'The AI / normal labels in this file are <b>placeholders</b> (the detector is not connected yet), so treat the AI share as an example.' : '';
+      fl.label_source !== 'detector' ? 'The videos in this file have <b>no AI / normal labels</b> (the detector was off), so there is no AI share.' : '';
     return '<div class="card"><h3>From Feed Lens</h3><p class="muted small">Summary numbers from the extension: which videos were AI-labelled, and how you reacted.</p>' +
       '<div class="stats" style="margin-top:12px"><div class="stat"><b>' + num(fl.videos_total) + '</b><span class="muted small">videos recorded</span></div><div class="stat"><b>' + pct(fl.ai_share) + '</b><span class="muted small">labelled AI</span></div>' +
       '<div class="stat"><b>' + pct(ai.liked) + ' / ' + pct(real.liked) + '</b><span class="muted small">liked: AI / normal</span></div><div class="stat"><b>' + (ai.avg_watch_sec == null ? '–' : ai.avg_watch_sec + 's') + ' / ' + (real.avg_watch_sec == null ? '–' : real.avg_watch_sec + 's') + '</b><span class="muted small">watched: AI / normal</span></div></div>' +
@@ -730,7 +730,7 @@
       state.files = sample; state.profile = P.parse(sample);
       state.profile.categories.forEach(function (c) { state.choice.categories[c.id] = true; });
       state.choice.topics = F.mapTopics(state.profile.topics);
-      state.profile.feedLens = { data_origin: 'demo', label_source: 'placeholder', videos_total: 128, ai_share: 0.31, behaviour: { ai: { liked: 0.12, avg_watch_sec: 4.1 }, real: { liked: 0.21, avg_watch_sec: 7.8 } } };
+      state.profile.feedLens = { data_origin: 'demo', label_source: 'demo', videos_total: 128, ai_share: 0.31, behaviour: { ai: { liked: 0.12, avg_watch_sec: 4.1 }, real: { liked: 0.21, avg_watch_sec: 7.8 } } };
       state.choice.categories.feed_lens = true; state.consent[4] = true;
     }
     if (!state.choice.topics.length) state.choice.topics = ['fitness', 'tech', 'food', 'music'];
