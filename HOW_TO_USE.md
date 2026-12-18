@@ -36,6 +36,17 @@ Choose a group and scroll. This is what a participant sees. Nothing is recorded.
 ### 4. Results
 After people have taken part, compare the groups. Download the CSV files for your analysis.
 
+## Short videos (like TikTok)
+1. **Posts → New post → Video**: choose an MP4 file (up to 40 MB), then **Save post**.
+2. **Study → New study** (or **Copy study**) → **App look: Short videos**.
+3. **Save and publish**. People swipe up for the next post and tap a video to hear it.
+
+To add many videos at once (for example from the GPU server), unpublish the study first, then:
+
+    cd ~/feed-lens/server && python3 import_videos.py ~/Downloads/videos --topic memes
+
+The phone app (APK) does not have videos or this look yet.
+
 ## Take part (as a participant)
 - **From the dashboard:** press **Open Mirror Feed**. It opens the study page in a new tab.
   To donate, first press **Export → Mirror Feed file**, then choose that file on the donate screen.
