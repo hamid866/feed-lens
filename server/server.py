@@ -193,14 +193,14 @@ class Handler(BaseHTTPRequestHandler):
         print('%s %s' % (self.command, urlparse(self.path).path), '->', args[1] if len(args) > 1 else '', flush=True)
 
     # ---------- helpers ----------
-    def _send(self, status, body, ctype='application/json; charset=utf-8', extra=None):
+    def _send(self, status, body, ctype='application/json; charset=utf-8', extra=None, cache='no-store'):
         data = body if isinstance(body, bytes) else body.encode('utf-8')
         self.send_response(status)
         self.send_header('Content-Type', ctype)
         self.send_header('Content-Length', str(len(data)))
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header('Referrer-Policy', 'no-referrer')
-        self.send_header('Cache-Control', 'no-store')
+        self.send_header('Cache-Control', cache)
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -247,6 +247,31 @@ class Handler(BaseHTTPRequestHandler):
     def _locked_out(self):
         with MEM_LOCK:
             return len([t for t in IP_RATE.get('r' + self._ip_key(), []) if time.time() - t < 3600]) >= 10
+
+    def _video(self, path):
+        """Sends a video, or only the part the player asks for (phones need this to play it)."""
+        size = path.stat().st_size
+        start, end, status = 0, size - 1, 200
+        wanted = re.match(r'^bytes=(\d*)-(\d*)$', self.headers.get('Range', ''))
+        if wanted and any(wanted.groups()):
+            first, last = wanted.groups()
+            if first:
+                start, end = int(first), min(int(last) if last else size - 1, size - 1)
+            else:
+                start = max(0, size - int(last))
+            if start > end:
+                return self._send(416, '', 'text/plain', {'Content-Range': 'bytes */%d' % size})
+            status = 206
+        with open(path, 'rb') as handle:
+            handle.seek(start)
+            data = handle.read(end - start + 1)
+        extra = {'Accept-Ranges': 'bytes'}
+        if status == 206:
+            extra['Content-Range'] = 'bytes %d-%d/%d' % (start, end, size)
+        try:
+            self._send(status, data, 'video/mp4', extra, cache='private, max-age=3600')
+        except (BrokenPipeError, ConnectionResetError):
+            pass          # the player stopped loading, for example because the person scrolled on
 
     def _file(self, folder, rel):
         target = (folder / rel).resolve()
@@ -296,6 +321,9 @@ class Handler(BaseHTTPRequestHandler):
         if path.startswith('/media/') and path.endswith('.jpg'):
             raw = BANK.image_bytes(path[len('/media/'):-4])
             return self._send(200, raw, 'image/jpeg') if raw else self._json(404, {'error': 'not found'})
+        if path.startswith('/media/') and path.endswith('.mp4'):
+            found = BANK.video_path(path[len('/media/'):-4])
+            return self._video(found) if found else self._json(404, {'error': 'not found'})
         if path == '/researcher':
             return self._send(301, '', 'text/plain', {'Location': '/researcher/'})
         if path.startswith('/researcher/'):
@@ -329,6 +357,15 @@ class Handler(BaseHTTPRequestHandler):
         if self._locked_out() or not self._is_researcher():     # checked before any upload is read
             self.close_connection = True
             return self._json(401, {'error': 'The researcher key is not right.'})
+        if path == '/api/researcher/videos':        # the file itself is the request body
+            length = int(self.headers.get('Content-Length') or 0)
+            if not 0 < length <= postbank.MAX_VIDEO_BYTES:
+                self.close_connection = True
+                return self._json(400, {'error': 'The video is too large. The limit is 40 MB.'})
+            try:
+                return self._json(200, {'ok': True, 'video': BANK.add_video(self.rfile.read(length))})
+            except postbank.Invalid as problem:
+                return self._json(400, {'error': str(problem)})
         try:
             data = self._body(MAX_IMAGE_BODY if path == '/api/researcher/images' else MAX_BODY)
         except Exception:
