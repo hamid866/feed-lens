@@ -139,7 +139,6 @@
   }
 
   root.addEventListener('click', (e) => {
-    if (e.target.closest('[data-mirror]')) FL.exporter.handoff();   // the link then opens Mirror with this summary
     if (!e.target.closest('.menu-wrap')) closeExportMenu();   // a click anywhere else closes the menu
     const el = e.target.closest('[data-action]');
     if (!el) return;
