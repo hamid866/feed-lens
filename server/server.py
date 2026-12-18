@@ -7,7 +7,8 @@ What it does (and why it is built this way, see the ethics application, part C a
   * hands out a random session token. The token is NOT linked to the email address,
   * draws the study group in blocks of four (2 control, 2 influence), so the groups stay balanced,
   * stores each finished session under the random participant code only,
-  * closes registration when MIRROR_MAX_COMPLETE sessions are complete.
+  * closes registration when MIRROR_MAX_COMPLETE sessions are complete,
+  * has a researcher page (/researcher/) for the post bank, protected by a researcher key.
 
 Data minimisation:
   * the email address is used to send the code and is then forgotten. Only a keyed hash is kept in memory,
@@ -34,6 +35,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import postbank
+import studies
+
 HERE = Path(__file__).resolve().parent
 HOST = os.environ.get('MIRROR_HOST', '127.0.0.1')
 PORT = int(os.environ.get('MIRROR_PORT', '8080'))
@@ -51,6 +55,8 @@ SMTP_FROM = os.environ.get('MIRROR_SMTP_FROM', 'mirror-feed@localhost')
 CODE_MINUTES = 10
 TOKEN_HOURS = 4
 MAX_BODY = 300 * 1024
+MAX_IMAGE_BODY = 3 * 1024 * 1024          # researcher picture uploads only, checked after the key
+RESEARCHER = HERE / 'researcher'
 EMAIL_RE = re.compile(r'^[A-Za-z0-9._%+\-]+@([A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)+)$')
 CODE_RE = re.compile(r'^[A-HJ-KM-NP-Z2-9]{8}$')
 
@@ -72,6 +78,15 @@ CREATE TABLE IF NOT EXISTS alloc   (n INTEGER PRIMARY KEY AUTOINCREMENT, token_h
 CREATE TABLE IF NOT EXISTS results (code TEXT PRIMARY KEY, grp TEXT, created REAL, json TEXT);
 ''')
 os.chmod(DATA_DIR / 'mirror.db', 0o600)
+
+# The researcher key opens the researcher page. It is made once and lives in the data folder.
+_key_file = DATA_DIR / 'researcher.key'
+if not _key_file.exists():
+    _key_file.write_text(secrets.token_urlsafe(18))
+    os.chmod(_key_file, 0o600)
+RESEARCHER_KEY = _key_file.read_text().strip()
+BANK = postbank.PostBank(DB, DB_LOCK, DATA_DIR)
+STUDIES = studies.Studies(DB, DB_LOCK, BANK)
 
 # In memory only: pending codes and request counters. Lost on restart, on purpose.
 PENDING = {}     # keyed hash of email -> {code_hash, exp, tries}
@@ -182,9 +197,9 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, status, obj):
         self._send(status, json.dumps(obj))
 
-    def _body(self):
+    def _body(self, limit=MAX_BODY):
         length = int(self.headers.get('Content-Length') or 0)
-        if length > MAX_BODY:
+        if length > limit:
             raise ValueError('too large')
         raw = self.rfile.read(length) if length else b'{}'
         data = json.loads(raw.decode('utf-8') or '{}')
@@ -206,6 +221,31 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return th
 
+    def _is_researcher(self):
+        """True with the right key. Wrong keys are limited to 10 per hour from one address."""
+        given = self.headers.get('X-Researcher-Key', '')
+        if hmac.compare_digest(given.encode('utf-8'), RESEARCHER_KEY.encode('utf-8')):
+            return True
+        if given and too_many(IP_RATE, 'r' + self._ip_key(), 10, 3600):
+            print('[warning] many wrong researcher keys', flush=True)
+        return False
+
+    def _locked_out(self):
+        with MEM_LOCK:
+            return len([t for t in IP_RATE.get('r' + self._ip_key(), []) if time.time() - t < 3600]) >= 10
+
+    def _file(self, folder, rel):
+        target = (folder / rel).resolve()
+        if folder not in target.parents or not target.is_file():
+            return self._json(404, {'error': 'not found'})
+        ctype = mimetypes.guess_type(str(target))[0] or 'application/octet-stream'
+        if ctype.startswith('text/') or ctype in ('application/javascript', 'application/json'):
+            ctype += '; charset=utf-8'
+        extra = None
+        if folder == RESEARCHER:
+            extra = {'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'"}
+        self._send(200, target.read_bytes(), ctype, extra)
+
     # ---------- GET ----------
     def do_HEAD(self):
         self.do_GET()
@@ -216,20 +256,30 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {'ok': True, 'complete': complete_count(), 'max': MAX_COMPLETE})
         if path == '/config.js':
             return self._send(200, 'window.MIRROR_CONFIG = { apiBase: "" };', 'application/javascript; charset=utf-8')
+        if path == '/api/researcher/posts':
+            if self._locked_out() or not self._is_researcher():
+                return self._json(401, {'error': 'The researcher key is not right.'})
+            return self._json(200, {'ok': True, 'posts': BANK.list(), 'topics': postbank.TOPICS})
+        if path == '/api/researcher/studies':
+            if self._locked_out() or not self._is_researcher():
+                return self._json(401, {'error': 'The researcher key is not right.'})
+            return self._json(200, {'ok': True, 'studies': STUDIES.list(), 'modes': studies.MODES, 'labels': studies.LABELS})
         if path.startswith('/api/'):
             return self._json(404, {'error': 'not found'})
-        rel = 'index.html' if path in ('/', '') else path.lstrip('/')
-        target = (STATIC / rel).resolve()
-        if STATIC not in target.parents and target != STATIC or not target.is_file():
-            return self._json(404, {'error': 'not found'})
-        ctype = mimetypes.guess_type(str(target))[0] or 'application/octet-stream'
-        if ctype.startswith('text/') or ctype in ('application/javascript', 'application/json'):
-            ctype += '; charset=utf-8'
-        self._send(200, target.read_bytes(), ctype)
+        if path.startswith('/media/') and path.endswith('.jpg'):
+            raw = BANK.image_bytes(path[len('/media/'):-4])
+            return self._send(200, raw, 'image/jpeg') if raw else self._json(404, {'error': 'not found'})
+        if path == '/researcher':
+            return self._send(301, '', 'text/plain', {'Location': '/researcher/'})
+        if path.startswith('/researcher/'):
+            return self._file(RESEARCHER, path[len('/researcher/'):] or 'index.html')
+        return self._file(STATIC, 'index.html' if path in ('/', '') else path.lstrip('/'))
 
     # ---------- POST ----------
     def do_POST(self):
         path = urlparse(self.path).path
+        if path.startswith('/api/researcher/'):
+            return self.researcher_post(path)
         try:
             data = self._body()
         except Exception:
@@ -244,6 +294,44 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/api/submit':
                 return self.submit(data)
         except Exception as exc:      # never leak details to the browser
+            print('[error]', type(exc).__name__, exc, flush=True)
+            return self._json(500, {'error': 'Server error. Please try again later.'})
+        return self._json(404, {'error': 'not found'})
+
+    def researcher_post(self, path):
+        if self._locked_out() or not self._is_researcher():     # checked before any upload is read
+            self.close_connection = True
+            return self._json(401, {'error': 'The researcher key is not right.'})
+        try:
+            data = self._body(MAX_IMAGE_BODY if path == '/api/researcher/images' else MAX_BODY)
+        except Exception:
+            self.close_connection = True
+            return self._json(400, {'error': 'Bad request, or the picture is too large.'})
+        try:
+            if path == '/api/researcher/posts':
+                return self._json(200, {'ok': True, 'id': BANK.save(data)})
+            if path == '/api/researcher/posts/delete':
+                used = STUDIES.using(str(data.get('id')))
+                if used:
+                    return self._json(400, {'error': 'This post is injected in: %s. Remove it from the study first.' % ', '.join(used)})
+                BANK.delete(data.get('id'))
+                return self._json(200, {'ok': True})
+            if path == '/api/researcher/studies':
+                return self._json(200, {'ok': True, 'id': STUDIES.save(data)})
+            if path == '/api/researcher/studies/publish':
+                STUDIES.publish(data.get('id'), bool(data.get('publish')))
+                return self._json(200, {'ok': True})
+            if path == '/api/researcher/studies/delete':
+                STUDIES.delete(data.get('id'))
+                return self._json(200, {'ok': True})
+            if path == '/api/researcher/studies/preview':
+                feed = STUDIES.preview(data.get('study') or {}, data.get('group'), data.get('interests'), str(data.get('seed', '1'))[:20])
+                return self._json(200, {'ok': True, 'feed': feed})
+            if path == '/api/researcher/images':
+                return self._json(200, {'ok': True, 'image': BANK.add_image(data.get('data'))})
+        except postbank.Invalid as exc:
+            return self._json(400, {'error': str(exc)})
+        except Exception as exc:
             print('[error]', type(exc).__name__, exc, flush=True)
             return self._json(500, {'error': 'Server error. Please try again later.'})
         return self._json(404, {'error': 'not found'})
@@ -322,6 +410,7 @@ def main():
     srv = ThreadingHTTPServer((HOST, PORT), Handler)
     print('Mirror Feed study server on http://%s:%d  (pages from %s)' % (HOST, PORT, STATIC), flush=True)
     print('Allowed email domains: %s | registration closes at %d complete sessions | SMTP: %s' % (', '.join(ALLOWED_DOMAINS), MAX_COMPLETE, SMTP_HOST or 'not configured (codes are printed here)'), flush=True)
+    print('Researcher page: /researcher/  (the key is in %s)' % _key_file, flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
