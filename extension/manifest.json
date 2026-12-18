@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Feed Lens",
+  "version": "0.2.0",
+  "description": "Shows how you react to AI and normal videos on Instagram. Your data stays in this browser.",
+  "permissions": [
+    "storage",
+    "offscreen"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Open Feed Lens"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.instagram.com/*"
+      ],
+      "js": [
+        "content/tracker.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}
