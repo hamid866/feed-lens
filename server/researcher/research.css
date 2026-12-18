@@ -125,3 +125,5 @@ dialog.writer h2 { margin: 0 0 4px; }
 .help-lock { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-weight: 600; }
 .help-live { font-size: 13px; font-weight: 600; }
 @media (max-width: 800px) { .help { margin: 14px 16px -8px; } }
+
+.art video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }

@@ -38,6 +38,13 @@
     if (!res.ok) throw new Error(data.error || 'The server did not answer.');
     return data;
   }
+  async function uploadVideo(file) {
+    if (file.size > 40 * 1024 * 1024) throw new Error('The video is too large. The limit is 40 MB.');
+    const res = await fetch('/api/researcher/videos', { method: 'POST', headers: { 'X-Researcher-Key': key, 'Content-Type': 'video/mp4' }, body: file });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'The server did not answer.');
+    return data.video;
+  }
   async function load() {
     const data = await api('posts');
     posts = data.posts;
@@ -78,10 +85,11 @@
   function art(post) {
     const hue = post.collection === 'campaign' ? 8 : HUES[post.topic] || 220;
     const box = el('div', { class: 'art' });
-    if (post.image) box.append(el('img', { src: '/media/' + post.image + '.jpg', alt: '', loading: 'lazy' }));
+    if (post.video) box.append(el('video', { src: '/media/' + post.video + '.mp4', preload: 'metadata', muted: '', playsinline: '', controls: '' }));
+    else if (post.image) box.append(el('img', { src: '/media/' + post.image + '.jpg', alt: '', loading: 'lazy' }));
     else box.style.background = 'linear-gradient(135deg, hsl(' + hue + ' 70% 40%), hsl(' + ((hue + 40) % 360) + ' 70% 24%))';
     if (post.headline) box.append(el('span', { class: 'headline' }, post.headline));
-    if (post.kind === 'video') box.append(el('span', { class: 'play' }, '▶ Video'));
+    if (post.kind === 'video' && !post.video) box.append(el('span', { class: 'play' }, '▶ Video'));
     return box;
   }
 
@@ -197,7 +205,7 @@
   }
 
   function edit(existing) {
-    const post = Object.assign({ handle: '', caption: '', headline: '', topic: topics[0], kind: 'photo', collection: 'everyday', likes: 250, comments: [], tricks: [], image: '', ai_made: false, link: '', link_text: '' },
+    const post = Object.assign({ handle: '', caption: '', headline: '', topic: topics[0], kind: 'photo', collection: 'everyday', likes: 250, comments: [], tricks: [], image: '', video: '', ai_made: false, link: '', link_text: '' },
       JSON.parse(JSON.stringify(existing || {})));
     const dialog = el('dialog', { class: 'editor', 'aria-label': existing ? 'Edit post' : 'New post' });
     const preview = el('div', { class: 'phone' });
@@ -235,6 +243,23 @@
     const noPicture = el('button', { class: 'btn-ghost', type: 'button', onclick: () => { post.image = ''; file.value = ''; noPicture.hidden = true; show(); } }, 'Remove picture');
     noPicture.hidden = !post.image;
     const save = el('button', { class: 'btn', type: 'submit' }, 'Save post');
+    const clip = el('input', { type: 'file', accept: 'video/mp4' });
+    const noVideo = el('button', { class: 'btn-ghost', type: 'button', onclick: () => { post.video = ''; clip.value = ''; noVideo.hidden = true; show(); } }, 'Remove video');
+    noVideo.hidden = !post.video;
+    clip.addEventListener('change', async () => {
+      if (!clip.files[0]) return;
+      error.textContent = 'Uploading the video…';
+      pending = true; save.disabled = true;
+      try {
+        post.video = await uploadVideo(clip.files[0]);
+        post.kind = 'video';
+        kindList.value = 'video';
+        noVideo.hidden = false;
+        error.textContent = '';
+        show();
+      } catch (e) { error.textContent = e.message || 'The video could not be added.'; }
+      pending = false; save.disabled = false;
+    });
     file.addEventListener('change', async () => {
       if (!file.files[0]) return;
       error.textContent = '';
@@ -253,6 +278,7 @@
     ai.checked = !!post.ai_made;
     ai.addEventListener('change', () => { post.ai_made = ai.checked; });
 
+    const kindList = select('kind', ['photo', 'video']);
     const form = el('form', { onsubmit: async (e) => {
       e.preventDefault();
       if (pending) return;
@@ -270,14 +296,16 @@
           el('label', {}, 'Likes shown', bind(el('input', { type: 'number', min: 0, max: 10000000 }), 'likes'))),
         el('label', {}, 'Caption', bind(el('textarea', { maxlength: 500 }), 'caption')),
         el('label', {}, 'Headline on the picture (optional)', bind(el('input', { maxlength: 120 }), 'headline')),
-        el('div', { class: 'two' }, el('label', {}, 'Topic', select('topic', topics)), el('label', {}, 'Type', select('kind', ['photo', 'video']))),
+        el('div', { class: 'two' }, el('label', {}, 'Topic', select('topic', topics)), el('label', {}, 'Type', kindList)),
         el('label', {}, 'Collection', select('collection', ['everyday', 'campaign'])),
         el('label', {}, 'Tricks explained at the debriefing (campaign posts, comma between)', tricks),
         el('div', { class: 'two' }, el('label', {}, 'Link (optional)', bind(el('input', { maxlength: 300, placeholder: 'https://t.me/yourchannel' }), 'link')),
           el('label', {}, 'Text on the link', bind(el('input', { maxlength: 40, placeholder: 'Join our channel' }), 'link_text'))),
         el('label', {}, 'Picture (optional)', file, el('span', { class: 'hint' }, 'Only pictures you made yourself or made with AI. No real people, and nothing taken from Instagram or other websites.')),
         noPicture,
-        el('label', { class: 'tick' }, ai, 'This picture was made with AI'),
+        el('label', {}, 'Video (optional, MP4, up to 40 MB)', clip),
+        noVideo,
+        el('label', { class: 'tick' }, ai, 'This picture or video was made with AI'),
         el('div', {}, el('label', {}, 'Comments under the post'), comments,
           el('button', { class: 'btn-ghost', type: 'button', onclick: () => { if (post.comments.length < 20) { post.comments.push({ handle: '', text: '' }); drawComments(); } } }, 'Add comment')),
         error,
