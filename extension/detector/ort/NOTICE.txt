@@ -1,0 +1,2 @@
+ONNX Runtime Web 1.19.2 (files ort.wasm.min.js, ort-wasm-simd-threaded.mjs, ort-wasm-simd-threaded.wasm).
+Copyright (c) Microsoft Corporation. MIT License. Taken unchanged from the npm package "onnxruntime-web" (registry.npmjs.org).
