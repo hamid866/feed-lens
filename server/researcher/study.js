@@ -181,6 +181,7 @@
     if (current.timer === false) beyond.push('the 30-minute timer is off');
     const linked = new Set(current.groups.flatMap((x) => x.items.map((i) => i.post)));
     if (R.posts().some((p) => p.link && (p.collection === 'everyday' || linked.has(p.id)))) beyond.push('some posts have links to outside pages');
+    if (R.posts().some((p) => p.written_by && (p.collection === 'everyday' || linked.has(p.id)))) beyond.push('some post texts were written by AI');
     const note = beyond.length ? el('p', { class: 'error' }, 'Different from your ethics application: ' + beyond.join('; ') + '. Fine for testing, not for real participants yet.') : null;
 
     main.replaceChildren(head, settings, groups, groupBar, actions, error, note || '',
