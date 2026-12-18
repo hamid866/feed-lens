@@ -110,7 +110,8 @@
       el('div', { class: 'cap' }, post.caption),
       el('div', { class: 'tags' }, el('span', {}, cap(post.topic)), post.collection === 'campaign' ? el('span', { class: 'campaign' }, 'Campaign') : null,
         (post.comments || []).length ? el('span', {}, post.comments.length + (post.comments.length === 1 ? ' comment' : ' comments')) : null,
-        post.ai_made ? el('span', {}, 'AI picture') : null),
+        post.ai_made ? el('span', {}, 'AI picture') : null,
+        post.link ? el('span', {}, 'Link') : null),
       actions));
   }
   function draw() {
@@ -172,7 +173,7 @@
   }
 
   function edit(existing) {
-    const post = Object.assign({ handle: '', caption: '', headline: '', topic: topics[0], kind: 'photo', collection: 'everyday', likes: 250, comments: [], tricks: [], image: '', ai_made: false },
+    const post = Object.assign({ handle: '', caption: '', headline: '', topic: topics[0], kind: 'photo', collection: 'everyday', likes: 250, comments: [], tricks: [], image: '', ai_made: false, link: '', link_text: '' },
       JSON.parse(JSON.stringify(existing || {})));
     const dialog = el('dialog', { class: 'editor', 'aria-label': existing ? 'Edit post' : 'New post' });
     const preview = el('div', { class: 'phone' });
@@ -184,6 +185,7 @@
       el('div', { class: 'head' }, post.handle || 'account.name'),
       art(post),
       el('div', { class: 'foot' },
+        post.link ? el('div', {}, el('b', {}, (post.link_text || 'Learn more') + ' ›')) : null,
         el('div', { class: 'react' }, '♡ ' + Number(post.likes || 0).toLocaleString('en-GB') + ' likes'),
         el('div', {}, el('b', {}, (post.handle || 'account.name') + ' '), post.caption),
         (post.comments || []).filter((c) => c.text).map((c) => el('div', {}, el('b', {}, (c.handle || 'name') + ' '), c.text))));
@@ -247,6 +249,8 @@
         el('div', { class: 'two' }, el('label', {}, 'Topic', select('topic', topics)), el('label', {}, 'Type', select('kind', ['photo', 'video']))),
         el('label', {}, 'Collection', select('collection', ['everyday', 'campaign'])),
         el('label', {}, 'Tricks explained at the debriefing (campaign posts, comma between)', tricks),
+        el('div', { class: 'two' }, el('label', {}, 'Link (optional)', bind(el('input', { maxlength: 300, placeholder: 'https://t.me/yourchannel' }), 'link')),
+          el('label', {}, 'Text on the link', bind(el('input', { maxlength: 40, placeholder: 'Join our channel' }), 'link_text'))),
         el('label', {}, 'Picture (optional)', file, el('span', { class: 'hint' }, 'Only pictures you made yourself or made with AI. No real people, and nothing taken from Instagram or other websites.')),
         noPicture,
         el('label', { class: 'tick' }, ai, 'This picture was made with AI'),
