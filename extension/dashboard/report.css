@@ -1,0 +1,28 @@
+/* Printable report. Always light, and a fixed page width, so it looks the same on every screen and in the PDF. */
+body { background: var(--page); min-width: 760px; }
+.toolbar {
+  position: sticky; top: 0; z-index: 10; display: flex; gap: 14px; align-items: center; justify-content: center; flex-wrap: wrap;
+  padding: 12px 16px; background: var(--surface); border-bottom: 1px solid var(--border); font-size: 13px; color: var(--text-2);
+}
+.report { width: 720px; margin: 24px auto 64px; padding: 0 16px; display: flex; flex-direction: column; gap: 16px; }
+.report svg { max-width: 100%; height: auto; }
+.rep-head { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 2px solid var(--text); }
+.rep-head h1 { font-size: 28px; letter-spacing: -0.025em; line-height: 1.1; }
+.rep-meta { margin-left: auto; text-align: right; font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.rep-meta b { color: var(--text); }
+.rep-note { font-size: 13px; color: var(--text-2); background: var(--surface-2); border-radius: 10px; padding: 10px 14px; }
+.rep-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.rep-tiles .tile { padding: 14px; gap: 6px; }
+.rep-tiles .tile:hover { transform: none; box-shadow: var(--shadow); }
+.rep-tiles .tile-value { font-size: 26px; }
+.rep-foot { font-size: 12px; color: var(--text-muted); border-top: 1px solid var(--grid); padding-top: 12px; }
+.report .card { box-shadow: none; border-radius: 14px; padding: 16px; }
+.report .card-head { margin-bottom: 10px; }
+
+@page { size: A4; margin: 14mm; }
+@media print {
+  html, body { background: #fff; min-width: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .no-print { display: none !important; }
+  .report { width: 100%; margin: 0; padding: 0; gap: 12px; }
+  .card, .rep-tiles, .rep-head { break-inside: avoid; }
+}
