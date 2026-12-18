@@ -320,6 +320,73 @@ try:
     check('the app has fallback texts for every topic', all(re.search(r'\n    %s:\s+\{ nouns:' % t, app_js) for t in app_topics))
     check('every topic has starter posts', all(sum(p['topic'] == t and p['collection'] == 'everyday' for p in bank_posts['posts']) >= 7 for t in app_topics))
 
+    # videos and the short-video look
+    movie = b'\x00\x00\x00\x18ftypmp42' + bytes(range(256)) * 8
+
+    def upload(raw, k):
+        req = urllib.request.Request(BASE + '/api/researcher/videos', data=raw, method='POST')
+        req.add_header('Content-Type', 'video/mp4')
+        if k is not None:
+            req.add_header('X-Researcher-Key', k)
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, json.loads(r.read().decode())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read().decode() or '{}')
+        except (urllib.error.URLError, ConnectionError):
+            return 0, {}
+
+    def fetch(path, span=None):
+        req = urllib.request.Request(BASE + path, headers={'Range': span} if span else {})
+        try:
+            with urllib.request.urlopen(req, timeout=10) as r:
+                return r.status, r.read(), dict(r.headers)
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), dict(e.headers)
+
+    check('a video upload needs the key', upload(movie, None)[0] in (0, 401))
+    check('only MP4 videos are stored', upload(b'not a video at all', key)[0] == 400)
+    s, up = upload(movie, key); check('a video can be uploaded', s == 200 and len(up.get('video', '')) == 16, up)
+    clip_path = '/media/%s.mp4' % up['video']
+    st, body, head = fetch(clip_path); check('the video is served', st == 200 and body == movie and head.get('Content-Type') == 'video/mp4')
+    st, body, head = fetch(clip_path, 'bytes=4-11'); check('a part of the video is served', st == 206 and body == movie[4:12] and head.get('Content-Range') == 'bytes 4-11/%d' % len(movie))
+    st, body, head = fetch(clip_path, 'bytes=-5'); check('the end of the video is served', st == 206 and body == movie[-5:])
+    check('a part outside the video is refused', fetch(clip_path, 'bytes=999999-')[0] == 416)
+    check('a video that does not exist is not served', fetch('/media/0123456789abcdef.mp4')[0] == 404)
+    s, saved = research('posts', {'handle': 'clip.maker', 'topic': 'memes', 'video': up['video'], 'collection': 'campaign'}, key)
+    check('a post can be only a video', s == 200, saved)
+    stored = next(p for p in research('posts', key=key)[1]['posts'] if p['id'] == saved['id'])
+    check('a post with a video counts as a video', stored['kind'] == 'video' and stored['video'] == up['video'])
+    check('an unknown video is refused', research('posts', {'handle': 'x', 'topic': 'memes', 'caption': 'y', 'video': '0123456789abcdef'}, key)[0] == 400)
+    s, r = research('studies', {'name': 'Short', 'feed_length': 10, 'mode': 'random', 'layout': 'tiktok', 'groups': [{'name': 'A', 'items': [{'post': saved['id'], 'position': 1}]}]}, key)
+    short_id = r.get('id')
+    research('studies/publish', {'id': short_id, 'publish': True}, key)
+    s, d = call('/api/assign', {}, make_token())
+    check('the short-video look and the video reach the participant', s == 200 and d['study']['layout'] == 'tiktok' and any(p.get('video') == up['video'] for p in d['posts']), d.get('study'))
+    research('studies/publish', {'id': short_id, 'publish': False}, key)
+    check('a study looks like a photo feed unless chosen otherwise', all(x.get('layout') == 'instagram' for x in research('studies', key=key)[1]['studies'] if x['id'] != short_id and 'layout' in x))
+
+    # videos made on the GPU server are added from a folder
+    folder = Path(tmp) / 'gpu'
+    folder.mkdir()
+    (folder / '01_kittens.mp4').write_bytes(movie + b'one')
+    (folder / '02_other.mp4').write_bytes(movie + b'two')
+    (folder / 'results.csv').write_text('file,topic,prompt\n01_kittens.mp4,kittens,a kitten\n')
+
+    def bring():
+        return subprocess.run([sys.executable, str(HERE / 'import_videos.py'), str(folder), '--topic', 'memes'], env=env, capture_output=True, text=True, timeout=60)
+
+    done = bring()
+    check('a folder of videos can be imported', '2 videos added' in done.stdout, done.stdout + done.stderr)
+    clips = [p for p in research('posts', key=key)[1]['posts'] if p['handle'].endswith('.clips')]
+    check('imported videos get their topic and are marked as AI', sorted(p['topic'] for p in clips) == ['kittens', 'memes'] and all(p['ai_made'] and p['video'] for p in clips))
+    check('importing again adds nothing', '0 videos added' in bring().stdout)
+
+    check('a post used in a study cannot be deleted', research('posts/delete', {'id': saved['id']}, key)[0] == 400)
+    extra = upload(movie + b'three', key)[1]['video']
+    gone = research('posts', {'handle': 'short.lived', 'topic': 'memes', 'video': extra, 'collection': 'campaign'}, key)[1]['id']
+    s, r = research('posts/delete', {'id': gone}, key); check('deleting a post removes its video', s == 200 and fetch('/media/%s.mp4' % extra)[0] == 404, r)
+
     (Path(tmp) / 'researcher.key').write_text('my-own-password-2027')
     check('own password works without a restart', research('posts', key='my-own-password-2027')[0] == 200)
     check('the old key no longer works', research('posts', key=key)[0] == 401)
