@@ -1,4 +1,5 @@
-// Draws a feed as a social media app on a phone. Kept on its own so the study app can use the same drawing later.
+// Draws a feed as a social media app on a phone. Used by the study app and by the researcher's preview.
+// The data- attributes are how the study app measures viewing time and notes likes and comment taps.
 // Post texts are added with textContent only. The icons are fixed drawings from this file.
 (function () {
   const ICONS = {
@@ -56,12 +57,13 @@
     return box;
   }
 
-  function postNode(row, number, labels) {
+  function postNode(row, number, labels, marks) {
     const post = row.post;
     let liked = false;
     const likes = el('div', 'fv-likes');
     const heart = el('button', 'fv-action', icon('heart'));
     heart.type = 'button';
+    heart.setAttribute('data-like', '');
     heart.setAttribute('aria-label', 'Like');
     const showLikes = () => { likes.textContent = (post.likes + (liked ? 1 : 0)).toLocaleString('en-GB') + ' likes'; heart.classList.toggle('on', liked); };
     heart.addEventListener('click', () => { liked = !liked; showLikes(); });
@@ -72,15 +74,18 @@
     list.hidden = true;
     const toggle = el('button', 'fv-more', comments.length === 1 ? 'View 1 comment' : 'View all ' + comments.length + ' comments');
     toggle.type = 'button';
+    toggle.setAttribute('data-cmt', '');
     toggle.addEventListener('click', () => { list.hidden = !list.hidden; });
     const bubble = el('button', 'fv-action', icon('comment'));
     bubble.type = 'button';
+    bubble.setAttribute('data-cmt', '');
     bubble.setAttribute('aria-label', 'Comments');
     bubble.addEventListener('click', () => { if (comments.length) list.hidden = !list.hidden; });
 
     const pic = media(post);
+    pic.setAttribute('data-art', '');
     if (row.label === 'ai') pic.append(el('span', 'fv-chip', '✦ ' + labels.ai));
-    const node = el('article', 'fv-post' + (row.injected ? ' fv-injected' : ''),
+    const node = el('article', 'fv-post' + (marks && row.injected ? ' fv-injected' : ''),
       el('header', null, avatar(post.handle), el('div', 'fv-who', el('b', null, post.handle), row.label === 'sponsored' ? el('small', null, labels.sponsored) : null), el('span', 'fv-dots', '⋯')),
       pic,
       row.label === 'disputed' ? el('div', 'fv-warning', '⚠ ' + labels.disputed) : null,
@@ -90,12 +95,15 @@
       comments.length ? toggle : null,
       list,
       el('div', 'fv-time', (1 + hash(post.handle + post.caption) % 22) + ' hours ago'),
-      el('span', 'fv-marker', 'Injected · position ' + number));
+      marks ? el('span', 'fv-marker', 'Injected · position ' + number) : null);
+    node.setAttribute('data-post', post.id);
     return node;
   }
 
-  // rows: [{ post, label, injected }]
-  window.FeedView = function (rows, labels) {
+  // rows: [{ post, label, injected }]. options.marks shows the researcher which posts were injected;
+  // the study app never sets it, so participants cannot tell.
+  window.FeedView = function (rows, labels, options) {
+    const marks = !!(options && options.marks);
     const scroll = el('div', 'fv-scroll');
     const seen = new Set();
     const stories = el('div', 'fv-stories');
@@ -104,7 +112,7 @@
       seen.add(row.post.handle);
       stories.append(el('div', 'fv-story', el('span', 'fv-ring', avatar(row.post.handle, 'big')), el('small', null, row.post.handle)));
     });
-    scroll.append(stories, ...rows.map((row, i) => postNode(row, i + 1, labels)), el('div', 'fv-end', "You're all caught up"));
+    scroll.append(stories, ...rows.map((row, i) => postNode(row, i + 1, labels, marks)), el('div', 'fv-end', "You're all caught up"));
     return el('div', 'fv',
       el('div', 'fv-top', el('span', 'fv-brand', 'Mirror'), el('span', 'fv-top-icons', icon('heart'), icon('share'))),
       scroll,

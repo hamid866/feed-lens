@@ -1,4 +1,9 @@
-/* The phone feed. Colours come from base.css, so it follows light and dark mode. */
+/* The phone feed, the same in the study app and in the researcher's preview. It brings its own colours. */
+.fv { --surface: #fff; --text: #111418; --text-2: #5b6068; --text-muted: #8a8f98; --border: rgba(0, 0, 0, 0.1); --real: #2a78d6; --ai: #eb6834; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fv { --surface: #14171b; --text: #f2f3f5; --text-2: #b4b9c0; --text-muted: #80868f; --border: rgba(255, 255, 255, 0.12); } }
+:root[data-theme="dark"] .fv { --surface: #14171b; --text: #f2f3f5; --text-2: #b4b9c0; --text-muted: #80868f; --border: rgba(255, 255, 255, 0.12); }
+.fv, .fv * { box-sizing: border-box; }
+.fv b { font-weight: 700; }
 .fv { width: 360px; max-width: 100%; height: min(740px, calc(100vh - 60px)); min-height: 520px; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 9px solid #0f1216; border-radius: 38px; overflow: hidden; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.28); }
 .fv-top { display: flex; justify-content: space-between; align-items: center; padding: 14px 14px 10px; border-bottom: 1px solid var(--border); }
 .fv-brand { font-size: 21px; font-weight: 800; letter-spacing: -0.03em; }
@@ -44,8 +49,12 @@ span.fv-action { cursor: default; }
 .mark-injected .fv-injected .fv-marker { display: block; position: absolute; right: 10px; top: 13px; background: var(--ai); color: #fff; border-radius: 99px; padding: 3px 9px; font-size: 11px; font-weight: 700; }
 .mark-injected .fv-injected .fv-dots { visibility: hidden; }
 
-.preview-layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
-.preview-phone { position: sticky; top: 20px; }
-.preview-controls { display: flex; flex-direction: column; gap: 16px; }
-.preview-controls label.tick { flex-direction: row; align-items: center; gap: 8px; }
-@media (max-width: 800px) { .preview-layout { grid-template-columns: 1fr; } .preview-phone { position: static; justify-self: center; max-width: 100%; } }
+/* In the study app the phone fills the screen below the Stop button. */
+.fv-app { width: 100%; display: flex; justify-content: center; }
+.fv-app .fv { width: 100%; max-width: 440px; height: calc(100dvh - 190px); min-height: 420px; border-width: 1px; border-color: var(--border); border-radius: 26px; }
+@media (min-width: 900px) { .fv-app .fv { border: 10px solid #111; border-radius: 46px; height: 720px; } }
+
+.fv-app, .fv-app .fv { min-width: 0; }
+.session:has(> .fv-app) { grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 900px) { .session:has(> .fv-app) { grid-template-columns: 440px minmax(0, 1fr); } }
+.fv-app .fv-scroll, .fv-app .fv-stories { min-width: 0; max-width: 100%; }

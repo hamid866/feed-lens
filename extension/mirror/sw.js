@@ -1,7 +1,7 @@
 /* Mirror Feed service worker: keeps the app shell so it opens like an app, even on a weak connection.
    It never stores answers or anything from /api/ (those always go to the network). */
-const CACHE = 'mirror-shell-v1';
-const SHELL = ['./', './index.html', './styles.css', './app.js', './parser.js', './feed.js', './sample.js', './config.js', './manifest.webmanifest',
+const CACHE = 'mirror-shell-v2';
+const SHELL = ['./', './index.html', './styles.css', './app.js', './parser.js', './feed.js', './feedbuild.js', './feedview.js', './feedview.css', './sample.js', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/apple-touch-icon.png', './icons/favicon-64.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())); });
