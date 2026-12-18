@@ -116,3 +116,12 @@ dialog.writer h2 { margin: 0 0 4px; }
 .draft textarea { margin: 4px 0; resize: vertical; }
 .draft-comment { color: var(--text-2); }
 @media (max-width: 600px) { .writer-fields { grid-template-columns: 1fr; } }
+
+.content { min-width: 0; }
+.help { margin: 20px 36px -8px; max-width: 1208px; padding: 12px 16px; border: 1px solid var(--border); border-left: 4px solid var(--real); border-radius: 14px; background: var(--surface); font-size: 13px; line-height: 1.5; }
+.help-row { display: flex; gap: 14px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.help-row > div { flex: 1; min-width: 220px; }
+.help-row a { text-decoration: none; white-space: nowrap; font-size: 13px; }
+.help-lock { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); font-weight: 600; }
+.help-live { font-size: 13px; font-weight: 600; }
+@media (max-width: 800px) { .help { margin: 14px 16px -8px; } }

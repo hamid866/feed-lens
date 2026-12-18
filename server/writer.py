@@ -20,7 +20,7 @@ DEFAULT_MODEL = os.environ.get('MIRROR_AI_MODEL', 'gemma2:9b')
 LANGUAGES = {'en': 'English', 'de': 'German', 'ur': 'Urdu, written in Urdu script'}
 AT_ONCE = 5                  # posts per question to the model; more makes them repeat each other
 LINK_RE = re.compile(r'(https?://|www\.|t\.me/|discord\.gg/)\S+', re.IGNORECASE)
-NOT_RUNNING = 'The AI is not running. Open the Ollama app, then try again.'
+NOT_RUNNING = 'The AI is not running. Close Mirror and start it again with "Start Mirror".'
 
 
 def _ask(path, body=None, timeout=240):

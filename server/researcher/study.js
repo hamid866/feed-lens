@@ -184,7 +184,10 @@
     if (R.posts().some((p) => p.written_by && (p.collection === 'everyday' || linked.has(p.id)))) beyond.push('some post texts were written by AI');
     const note = beyond.length ? el('p', { class: 'error' }, 'Different from your ethics application: ' + beyond.join('; ') + '. Fine for testing, not for real participants yet.') : null;
 
-    main.replaceChildren(head, settings, groups, groupBar, actions, error, note || '',
+    const here = ['localhost', '127.0.0.1'].includes(location.hostname);
+    const join = live ? el('p', { class: 'help-live' }, 'This study is running. People take part at ',
+      el('a', { href: here ? '/?dev=1' : '/', target: '_blank', rel: 'noopener' }, location.origin + (here ? '/?dev=1' : '')), here ? ' (practice: this computer only, the login code fills itself in).' : '.') : null;
+    main.replaceChildren(head, settings, groups, groupBar, actions, error, join || '', note || '',
       el('p', { class: 'count' }, 'Use only invented content. Real participants take part only after the ethics approval.'), check);
     if (dirty) state.textContent = 'Not saved yet';
   }

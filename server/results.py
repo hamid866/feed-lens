@@ -99,6 +99,7 @@ def export(db, lock, studies, study, kind):
                   'account': bank.get(e['post'], {}).get('handle', ''), 'topic': bank.get(e['post'], {}).get('topic', ''),
                   'kind': bank.get(e['post'], {}).get('kind', ''), 'campaign': int(bool(e['campaign'])), 'seen': int(bool(e['seen'])),
                   'dwell_ms': e['dwell_ms'], 'liked': int(bool(e['liked'])), 'comment_taps': e['comment_taps'],
+                  'written_by': bank.get(e['post'], {}).get('written_by', ''),
                   'link': bank.get(e['post'], {}).get('link', ''), 'link_taps': export_results.taps(e)}
                  for code, grp, r in rows for n, e in enumerate(r.get('feed_events', []))]
         name = 'mirror-posts.csv'
