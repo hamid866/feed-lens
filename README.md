@@ -2,7 +2,7 @@
 
 **A simulated social media feed for research: see what people do in a feed, and compare what happens when the feed changes.**
 
-A student research project by Hamid Ahmad, MS Data Science, University of Mannheim.
+A project by Hamid Ahmad, MS Data Science, University of Mannheim.
 
 <table>
   <tr>

@@ -4,7 +4,7 @@ Mirror is an Instagram-like app for research. You (the researcher) make posts an
 Other people (participants) scroll the feed. Then you read the results.
 
 ## Start
-On Hamid's Mac, Mirror starts by itself at login. In the Feed Lens dashboard, click **Research → Researcher dashboard**,
+Mirror starts by itself at login. In the Feed Lens dashboard, click **Research → Researcher dashboard**,
 or open http://localhost:8080/researcher/ .
 
 On another Mac: double-click **Start Mirror.command** in the `feed-lens` folder and keep the black window open.
