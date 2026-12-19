@@ -21,7 +21,7 @@ Using 9 minutes as the slow case, on one GPU:
 | 2,000 | about 12.5 days | about 6 weeks |
 | 10,000 | about 62 days | about 31 weeks |
 
-An H100 is probably faster, but I found no measured time for this model on it.
+A faster graphics card will probably need less time, but I found no measured time for this model on it.
 **Test 20 videos first** and measure.
 
 ## 2. TikTok data that researchers may use
