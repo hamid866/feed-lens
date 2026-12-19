@@ -99,14 +99,19 @@ More detail: [step-by-step guide](HOW_TO_USE.md) and [server settings](server/RE
 | `extension/detector/`, `detector/` | AI-video detector, with its training and test scripts |
 | `android/` | Android wrapper with an offline demo |
 | `video_test/`, `notes/` | Preparing to generate videos with an open model |
+| `tests/` | Unit tests |
 
 ## Tests
 
-```bash
-python3 server/test_server.py
-```
+[![Tests](https://github.com/hamid866/feed-lens/actions/workflows/tests.yml/badge.svg)](https://github.com/hamid866/feed-lens/actions/workflows/tests.yml)
 
-135 checks run the server in a temporary folder: login, group assignment, the researcher pages' API, the AI writer (with a stand-in model) and video upload and playback.
+| What is tested | Command |
+|---|---|
+| Unit tests: posts and links, study design and group balance, results and CSV files, the AI writer | `python3 -m unittest discover -s tests/python` |
+| Unit tests: the feed builder (needs Node) | `node --test tests/js/*.test.js` |
+| Server checks: the whole path of a participant and the researcher, in a temporary folder | `python3 server/test_server.py` |
+
+GitHub runs all of them by itself for every pull request and after every merge into `main` ([workflow](.github/workflows/tests.yml)). No language model is needed: the tests stand in for it.
 
 ## How the work is organised
 
