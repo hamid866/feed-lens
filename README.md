@@ -1,39 +1,104 @@
 # Feed Lens + Mirror Feed
 
-A student research project (MS Data Science, University of Mannheim) about social media feeds:
-what people see, how AI-made content fits in, and what moves people from one place to another.
+**A simulated social media feed for research: see what people do in a feed, and compare what happens when the feed changes.**
 
-## Parts
+A student research project by Hamid Ahmad, MS Data Science, University of Mannheim.
 
-| Folder | What it is |
-|---|---|
-| `extension/dashboard`, `extension/content` | **Feed Lens**, a Chrome extension that shows you how you react to videos on Instagram |
-| `extension/detector`, `detector/` | An on-device judge for AI-made videos, and the Python scripts that test and train it |
-| `extension/mirror` | **Mirror Feed**, the feed that study participants see: photo feed or short videos |
-| `server/` | The study server and the researcher pages (posts, study design, preview, results) |
-| `android/` | An Android wrapper with an offline demo |
-| `video_test/` | A test run for an open video-generation model on a GPU |
-| `notes/` | Research notes |
+<table>
+  <tr>
+    <td align="center" width="33%"><img src="screenshots/feed-photo.jpg" width="240" alt="Photo feed with stories and a post"></td>
+    <td align="center" width="33%"><img src="screenshots/feed-short-knitting.jpg" width="240" alt="Short video of a ball of yarn filling the phone screen"></td>
+    <td align="center" width="33%"><img src="screenshots/feed-short-kitten.jpg" width="240" alt="Short video of a drawn cat with a red like button"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Photo feed</b></td>
+    <td align="center"><b>Short videos</b></td>
+    <td align="center"><b>Likes and comments</b></td>
+  </tr>
+</table>
 
-## Run the study tool
+<sub>All accounts and posts are invented. The videos in the pictures are simple drawn animations made for this page, not AI videos.</sub>
 
-Needs Python 3 only (standard library).
+## What it does
+
+- **Participants** use a feed on their phone: a photo feed or short videos. They can like, open comments and tap links.
+- **The researcher** writes posts, adds pictures or videos, and decides which group sees which extra posts.
+- **The app measures** what was on the screen and for how long, plus likes, comment taps and link taps.
+- **Feed Lens**, a Chrome extension, shows people how AI videos appear in their own Instagram feed.
+
+## How it works
+
+```mermaid
+flowchart LR
+    R[Researcher] -->|writes posts,<br>designs groups| S[(Study server)]
+    S -->|posts for one group| P[Participant's phone]
+    P -->|builds the feed<br>from chosen topics| P
+    P -->|anonymous results| S
+    S -->|compare groups,<br>download CSV| R
+```
+
+## The researcher pages
+
+### 1. Posts
+Write posts yourself or let a local AI model draft them. You check every draft before it is added.
+
+![Posts screen with four example posts](screenshots/posts.jpg)
+
+### 2. Study
+Choose the look (photo feed or short videos), the groups, and where each extra post appears.
+
+![Study screen with two groups](screenshots/study.jpg)
+
+### 3. Preview
+See the feed of one group as a participant would. Only the researcher sees which posts were added.
+
+![Preview screen with a phone showing an added post](screenshots/preview.jpg)
+
+### 4. Results
+Compare the groups and download the data as CSV.
+
+![Results table comparing two groups](screenshots/results.jpg)
+
+<sub>The numbers in this picture are made-up test data, not results of a study.</sub>
+
+## Feed Lens, the extension
+
+![Feed Lens dashboard showing demo data](screenshots/dashboard.jpg)
+
+<sub>Demo data. The AI-video detector runs inside the browser and can be wrong.</sub>
+
+## Quick start
+
+The study server needs Python 3 and nothing else.
 
 ```bash
+git clone https://github.com/hamid866/feed-lens.git
+cd feed-lens
 MIRROR_DEV=1 python3 server/server.py
 ```
 
-- Researcher page: <http://localhost:8080/researcher/> (the key is created in `server/data/researcher.key`)
-- Participant page: <http://localhost:8080/?dev=1> (practice mode: the login code fills itself in)
+| Page | Address |
+|---|---|
+| Researcher | <http://localhost:8080/researcher/> (the key is in `server/data/researcher.key`) |
+| Participant | <http://localhost:8080/?dev=1> |
 
-`MIRROR_DEV=1` is for your own computer only. See [server/README.md](server/README.md) for the settings and
-[HOW_TO_USE.md](HOW_TO_USE.md) for a step-by-step guide.
+`MIRROR_DEV=1` is for your own computer only: it fills in the login code.
 
-## Install the extension
+- **Write with AI** needs [Ollama](https://ollama.com) running with a model, for example `gemma2:9b`.
+- **The extension:** in Chrome open `chrome://extensions`, switch on *Developer mode*, choose *Load unpacked* and pick the `extension` folder. The detector model is too large for git; build it with `detector/export_model.py`.
 
-Chrome: `chrome://extensions`, switch on **Developer mode**, **Load unpacked**, choose the `extension` folder.
-The detector needs its model file, which is too large for git. Build it with `detector/export_model.py`
-(packages in `detector/requirements.txt`).
+More detail: [step-by-step guide](HOW_TO_USE.md) and [server settings](server/README.md).
+
+## Project layout
+
+| Folder | What is inside |
+|---|---|
+| `server/` | Study server and researcher pages |
+| `extension/mirror/` | The participant app (photo feed and short videos) |
+| `extension/dashboard/`, `extension/content/` | Feed Lens |
+| `extension/detector/`, `detector/` | AI-video detector, with its training and test scripts |
+| `android/` | Android wrapper with an offline demo |
+| `video_test/`, `notes/` | Preparing to generate videos with an open model |
 
 ## Tests
 
@@ -41,22 +106,24 @@ The detector needs its model file, which is too large for git. Build it with `de
 python3 server/test_server.py
 ```
 
-It starts the server in a temporary folder and checks the participant path, the researcher pages' API,
-the AI writer (with a stand-in model) and video upload and playback.
+135 checks run the server in a temporary folder: login, group assignment, the researcher pages' API, the AI writer (with a stand-in model) and video upload and playback.
 
 ## How the work is organised
 
-Each topic has its own branch (`feature/...`, `research/...`, `docs/...`), merged into `main` with a merge commit.
-Git was set up on 18 December 2026. The work from before that day was added from local backup copies, one state
-after the other; those commit messages name the backup. Their commit dates are the day of the import.
+Each topic has its own branch (`feature/...`, `fix/...`, `docs/...`) that is merged into `main`.
+Git was set up on 18 December 2026. Earlier work was added from local backup copies, one state after the other; those commit messages name the backup.
 
-## Not in this repository
+## Privacy and ethics
 
-Participant data and keys, video datasets, model files, built apps, the signing key and private documents.
+- Results are stored under a random code. Email addresses and IP addresses are not written to the database or the log.
+- Participant data, keys and private documents are not in this repository.
+- This is a research prototype. No real participants take part before the ethics approval.
 
-## Status and limits
+## Status
 
-- A research prototype. No real participants until the ethics approval.
-- The short-video layout has been tried with test videos only, not with AI-generated ones.
-- The video-model test has not been run on a GPU yet. There are no voices yet.
-- The Android demo does not include videos.
+- [x] Photo feed, researcher pages and results
+- [x] Links on posts and an optional 30-minute timer
+- [x] AI-drafted posts and 17 interest topics
+- [x] Short-video feed (tried with drawn test videos)
+- [ ] AI-generated videos and voices
+- [ ] Testing on real phones
