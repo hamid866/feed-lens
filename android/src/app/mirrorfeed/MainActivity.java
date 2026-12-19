@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
         final SharedPreferences prefs = getPreferences(MODE_PRIVATE);
         final EditText field = new EditText(this);
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        field.setHint("for example 192.168.0.26:8081");
+        field.setHint("for example 192.168.1.10:8081");
         field.setText(prefs.getString("address", ""));
         new AlertDialog.Builder(this)
             .setTitle("Study server")
@@ -155,7 +155,7 @@ public class MainActivity extends Activity {
                     String text = field.getText().toString().trim();
                     server = asServer(text);
                     if (server == null) {
-                        Toast.makeText(MainActivity.this, "Use https, or a home network address such as 192.168.0.26:8081.", Toast.LENGTH_LONG).show();
+                        Toast.makeText(MainActivity.this, "Use https, or a home network address such as 192.168.1.10:8081.", Toast.LENGTH_LONG).show();
                         askForServer();
                         return;
                     }
@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
             .show();
     }
 
-    /** "192.168.0.26:8081" or "https://study.example.de" -> an address, or null if it is not allowed. */
+    /** "192.168.1.10:8081" or "https://study.example.de" -> an address, or null if it is not allowed. */
     private static Uri asServer(String text) {
         if (text == null || text.trim().isEmpty()) return null;
         String t = text.trim();
