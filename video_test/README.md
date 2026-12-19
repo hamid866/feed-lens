@@ -56,4 +56,4 @@ scp -r USERNAME@SERVER:~/video_test/videos ~/feed-lens/video_test/
 
 If your server uses a job system (for example Slurm), do not run step 4 or 5 directly. Ask how to start a job.
 
-If something fails, copy the last lines of the log and send them to Claude.
+If something fails, copy the last lines of the log. They show what went wrong.
