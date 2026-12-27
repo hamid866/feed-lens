@@ -10,7 +10,7 @@ results.csv records the model, prompt and seed of each, so that they can be labe
 
 Usage:  python3 test_videos.py             all 20 videos (videos already made are skipped)
         python3 test_videos.py --count 1   only the first one, as a first check
-        python3 test_videos.py --offload   if the GPU has less than about 40 GB (slower)
+        python3 test_videos.py --offload   if the GPU has 40 GB or less (slower)
 """
 import argparse
 import csv
@@ -25,8 +25,8 @@ FIELDS = ['file', 'topic', 'prompt', 'seed', 'model', 'seconds', 'peak_gpu_gb', 
 
 PROMPTS = [
     ('kittens', 'a small orange kitten chases a ball of wool across a wooden floor'),
-    ('kittens', 'two grey kittens fall asleep together in a cardboard box'),
-    ('kittens', 'a kitten carefully pushes a paper cup off a table and looks into the camera'),
+    ('fitness', 'an adult jogs along a quiet river path in the early morning, seen from the side'),
+    ('music', 'close-up of the hands of an adult playing an acoustic guitar in a cosy room'),
     ('knitting', 'close-up of two hands knitting a red scarf with wooden needles'),
     ('knitting', 'a finished green knitted sweater is unfolded on a bed next to balls of yarn'),
     ('cooking', 'a fried egg sizzles in a black cast iron pan on a gas stove'),
@@ -40,8 +40,8 @@ PROMPTS = [
     ('makeup', 'makeup brushes and powder compacts arranged on a table, a hand picks one brush'),
     ('dating', 'two adults laugh over coffee at a small cafe table by the window'),
     ('dating', 'an adult holding a small bunch of flowers waits on a park bench and smiles'),
-    ('street food', 'a busy food street at night with colourful lights, skewers cooking over charcoal'),
-    ('street food', 'milk tea is poured from a height into small glasses at a roadside stall'),
+    ('food', 'a busy food street at night with colourful lights, skewers cooking over charcoal'),
+    ('food', 'milk tea is poured from a height into small glasses at a roadside stall'),
     ('travel', 'a mountain lake at sunrise with mist moving over the water'),
     ('travel', 'view from a train window passing green fields and small houses'),
 ]
