@@ -18,7 +18,7 @@ nvidia-smi
 bash run.sh --count 1
 ```
 
-If your part of the GPU has less than about 40 GB, add `--offload` (slower).
+If your part of the GPU has 40 GB or less, add `--offload` (slower).
 
 **3. Make all 20** (keeps running if you close the window)
 
@@ -37,3 +37,13 @@ tail -f log.txt
 If the computer uses a job system (for example Slurm), do not run step 2 or 3 directly. Ask how to start a job.
 
 If something fails, copy the last lines of the log. They show what went wrong.
+
+## The same in a notebook, with voice
+
+If your GPU computer offers Jupyter, upload `make_videos.ipynb` and run the cells from top to bottom. It makes the 20 videos, adds one short English line of speech to each (voice: Kokoro) and packs everything into `mirror_videos_done.zip`.
+
+Then unpack the zip and add the videos to the app (unpublish the study first if one is published):
+
+```bash
+python3 server/import_videos.py PATH_TO_FOLDER
+```
